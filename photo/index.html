@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>拼照片</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFDF8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="拼照片">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版是 940×690 的桌面窗口：左边主区放画布、右边 288 宽侧栏放模板网格、底部一行三块。
+     手机也按横屏做：横过来就是同一套左右分栏；竖屏时给一个「把手机横过来」的提示，
+     点了仍然竖屏也能用（退回上下堆叠）。控件尺寸、配色、间距、画布里的每个坐标都照原版。 */
+  :root { --u: calc(100vw / 390); }
+  @media (min-width: 390px) { :root { --u: 1px; } }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #FFFDF8;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: min(100%, calc(390 * var(--u)));
+    margin: 0 auto;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", Roboto, sans-serif;
+    line-height: 1.43;
+    color: #1A1C19;
+  }
+
+  .page {
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #FFFDF8;
+  }
+  .main {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- 上：标题 + 画布 ---------- */
+  .top { flex: 0 0 auto; padding: calc(15 * var(--u)) calc(15 * var(--u)) 0; }
+
+  .h1 {
+    margin: 0 0 calc(10 * var(--u));
+    font-size: calc(24 * var(--u));
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1A1C19;
+  }
+
+  .stage-card {
+    height: clamp(180px, 40vh, 400px);
+    background: #DFDEDB;
+    border-radius: calc(10 * var(--u));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* 缩放后占位的盒子：画布放得下就居中，长图放不下就滚动 */
+  .stage-wrap { flex: 0 0 auto; position: relative; margin: auto; }
+
+  /* 画布按逻辑像素画，整块用 transform 缩放；预览和导出的坐标完全共用 */
+  .stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: left top;
+    will-change: transform;
+  }
+  .stage > * { position: absolute; }
+  .stage img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+  /* ---------- 中：模板 + 标题 + 网格 ---------- */
+  .side {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(10 * var(--u));
+    padding: calc(12 * var(--u)) calc(15 * var(--u)) calc(8 * var(--u));
+  }
+
+  .h2 {
+    margin: 0;
+    font-size: calc(20 * var(--u));
+    font-weight: 600;
+    line-height: 1.3;
+    color: #1A1C19;
+  }
+
+  /* 原版是 dense 的 TextField，默认值就有内容，所以标签一直在上方 */
+  .field {
+    position: relative;
+    border: 1px solid #C9C7BC;
+    border-radius: calc(4 * var(--u));
+    padding: calc(9 * var(--u)) calc(12 * var(--u)) calc(7 * var(--u));
+    background: transparent;
+    flex: 0 0 auto;
+    margin-top: calc(7 * var(--u));
+  }
+  .field .lab {
+    position: absolute;
+    top: calc(-8 * var(--u));
+    left: calc(8 * var(--u));
+    padding: 0 calc(4 * var(--u));
+    background: #FFFDF8;
+    font-size: calc(12 * var(--u));
+    line-height: 1.3;
+    color: #6A6E60;
+    white-space: nowrap;
+  }
+  .field input {
+    display: block;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    font-size: calc(16 * var(--u));
+    line-height: 1.45;
+    color: #1A1C19;
+  }
+
+  .grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: var(--cardh, 131px);
+    gap: calc(8 * var(--u));
+    padding-right: calc(10 * var(--u));
+    align-content: start;
+  }
+
+  .card {
+    /* 原版 child_aspect_ratio=1.3（宽:高），高度由 JS 按实际卡宽算好 */
+    height: var(--cardh, 131px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--cgap, 3px);
+    padding: var(--cpad, 5px);
+    border: 1px solid #DCDCCD;
+    border-radius: calc(8 * var(--u));
+    background: #FFFDF8;
+    font: inherit;
+    color: #34693F;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .card img {
+    /* 原版 Image(width=102, height=59, CONTAIN)：高度固定 59，宽度按图比例 */
+    height: var(--thumb, 59px);
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .card .cn {
+    font-size: var(--cnf, 12px);
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .card.is-on {
+    background: #E7EDDE;
+    border-color: #476348;
+  }
+
+  /* ---------- 下：选照片 / 缩略图 / 导出 ---------- */
+  .bottombar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    padding: calc(10 * var(--u)) calc(15 * var(--u)) calc(10 * var(--u));
+    padding-bottom: calc(10 * var(--u) + env(safe-area-inset-bottom));
+    background: #FFFDF8;
+  }
+
+  .btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(8 * var(--u));
+    font: inherit;
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+    height: calc(44 * var(--u));
+    padding: 0 calc(18 * var(--u));
+    border-radius: calc(22 * var(--u));
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); display: block; }
+  .btn-ghost {
+    border: 1px solid #A9B4A4;
+    background: transparent;
+    color: #35503A;
+  }
+  .btn-fill {
+    border: 1px solid #355C3A;
+    background: #476348;
+    color: #FFFFFF;
+  }
+  .btn-fill:disabled {
+    background: #E4E3DC;
+    border-color: #E4E3DC;
+    color: #A8A89F;
+    cursor: default;
+  }
+
+  .picked {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(4 * var(--u));
+  }
+  .sel-label {
+    font-size: calc(12 * var(--u));
+    line-height: 1.2;
+    color: #626657;
+    white-space: nowrap;
+  }
+  .thumbs {
+    display: flex;
+    align-items: center;
+    gap: calc(7 * var(--u));
+    height: calc(48 * var(--u));
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .thumbs::-webkit-scrollbar { display: none; }
+  .thumb {
+    flex: 0 0 auto;
+    width: calc(48 * var(--u));
+    height: calc(48 * var(--u));
+    background: #F2F0E9;
+  }
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: calc(6 * var(--u));   /* 原版 ft.Image(border_radius=6) */
+  }
+
+  /* 矮屏（iPhone SE 一类）：画布让出空间给模板网格 */
+  @media (max-height: 730px) {
+    .stage-card { height: 31vh; min-height: 150px; }
+    .h1 { font-size: calc(20 * var(--u)); margin-bottom: calc(7 * var(--u)); }
+    .side { padding-top: calc(8 * var(--u)); gap: calc(7 * var(--u)); }
+    .h2 { font-size: calc(17 * var(--u)); }
+  }
+  /* ---------- 横屏（原版 940×690 的左右分栏） ---------- */
+  @media (orientation: landscape) {
+    /* 原版实测：页面 padding 10，主区 padding 15，左右间距 14，侧栏 288，底栏内容 98 */
+    body { width: 100%; }
+    .page { padding: calc(10 * var(--u)); }
+    .main {
+      flex-direction: row;
+      gap: calc(14 * var(--u));
+      /* 原版：主区只在画布这一侧留 15 的内边距，侧栏直接贴到窗口右边 */
+      padding: calc(15 * var(--u)) 0 calc(15 * var(--u)) calc(15 * var(--u));
+    }
+    .top {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 0 calc(15 * var(--u)) 0 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .h1 {
+      font-size: calc(24 * var(--u));
+      line-height: 1.4;
+      margin: 0 0 calc(10 * var(--u));
+    }
+    .stage-card {
+      flex: 1 1 auto;
+      height: auto;
+      min-height: 0;
+    }
+    .side {
+      flex: 0 0 auto;
+      width: calc(288 * var(--u));
+      padding: calc(15 * var(--u));
+      /* 侧栏贴着窗口右上角，不受主区上下内边距影响 */
+      margin: calc(-15 * var(--u)) 0 0 0;
+      gap: 0;
+    }
+    .field {
+      margin-top: calc(13 * var(--u));
+      padding: calc(8 * var(--u)) calc(12 * var(--u)) calc(6 * var(--u));
+    }
+    .grid {
+      margin-top: calc(11 * var(--u));
+      /* 横屏网格矮，下面还有模板：底部渐隐提示可继续滚 */
+      -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+    }
+    .h2 { font-size: calc(20 * var(--u)); margin: 0; }
+    .bottombar {
+      flex: 0 0 auto;
+      margin-top: calc(14 * var(--u));
+      padding: calc(15 * var(--u));
+      gap: calc(12 * var(--u));
+    }
+    .thumbs, .thumb { height: calc(48 * var(--u)); }
+    .thumb { width: calc(48 * var(--u)); }
+  }
+
+  /* 手机横屏：高度只有 390 左右，把标题、底栏收紧，尽量把高度让给画布 */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .h1 { font-size: calc(18 * var(--u)); margin-bottom: calc(6 * var(--u)); }
+    .bottombar {
+      margin-top: calc(8 * var(--u));
+      padding: calc(8 * var(--u)) calc(15 * var(--u));
+      gap: calc(10 * var(--u));
+    }
+    .thumbs, .thumb { height: calc(40 * var(--u)); }
+    .thumb { width: calc(40 * var(--u)); }
+    .sel-label { font-size: calc(11 * var(--u)); line-height: 1.15; }
+    .picked { gap: calc(2 * var(--u)); }
+    .btn { height: calc(36 * var(--u)); font-size: calc(13 * var(--u)); }
+    .side .h2 { font-size: calc(18 * var(--u)); }
+    .field { margin-top: calc(11 * var(--u)); padding: calc(6 * var(--u)) calc(11 * var(--u)) calc(5 * var(--u)); }
+    .field input { font-size: calc(15 * var(--u)); }
+    .grid { margin-top: calc(9 * var(--u)); }
+
+  }
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="main">
+  <div class="top">
+    <h1 class="h1">拼照片</h1>
+    <div class="stage-card"><div class="stage-wrap" id="wrap"><div class="stage" id="stage"></div></div></div>
+  </div>
+
+  <div class="side">
+    <h2 class="h2">拼图模板</h2>
+    <label class="field">
+      <span class="lab">标题</span>
+      <input id="title" type="text" value="秋日散步" autocomplete="off" enterkeyhint="done">
+    </label>
+    <div class="grid" id="grid"></div>
+  </div>
+  </div>
+
+  <div class="bottombar">
+    <button class="btn btn-ghost" id="pick" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>选照片</span></button>
+    <div class="picked">
+      <div class="sel-label" id="selLabel">示例照片 · 9 张</div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+    <button class="btn btn-fill" id="save" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span>导出 PNG</span></button>
+  </div>
+</div>
+
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<script src="config.js?v=1796275465"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- 模板定义（坐标全部来自原版 page.py） ---------------- */
+
+  // 每个模板：名称、需要几张、画布尺寸、画布底色
+  var TPL = {
+    forest:    { name: '森林手帐', need: 4, w: 273, h: 364, bg: '#252d23' },
+    borderless:{ name: '留白日记', need: 2, w: 273, h: 364, bg: '#eae6db' },
+    featured:  { name: '一大两小', need: 3, w: 273, h: 364, bg: '#f2ebda' },
+    film:      { name: '胶片三连', need: 3, w: 273, h: 364, bg: '#302922' },
+    polaroid:  { name: '拍立得',   need: 3, w: 273, h: 364, bg: '#d9d6c5' },
+    magazine:  { name: '杂志拼版', need: 4, w: 273, h: 364, bg: '#f4ecdb' },
+    four:      { name: '四宫格',   need: 4, w: 364, h: 364, bg: '#faf8ef' },
+    six:       { name: '六宫格',   need: 6, w: 242.666667, h: 364, bg: '#faf8ef' },
+    nine:      { name: '九宫格',   need: 9, w: 364, h: 364, bg: '#faf8ef' },
+    vertical:  { name: '纵向长图', need: 0, w: 300, h: 0, bg: '#faf8ef' },
+    horizontal:{ name: '横向长图', need: 0, w: 0, h: 300, bg: '#faf8ef' }
+  };
+  var ORDER = ['forest', 'borderless', 'featured', 'film', 'polaroid',
+               'magazine', 'four', 'six', 'nine', 'vertical', 'horizontal'];
+
+  var SAMPLES = ['assets/01.webp', 'assets/02.webp', 'assets/03.webp', 'assets/04.webp',
+                 'assets/05.webp', 'assets/06.webp', 'assets/07.webp', 'assets/08.webp',
+                 'assets/09.webp'];
+
+  // 长图里每张的分隔
+  var LONG_GAP = 2.4;
+  // 原版 Text 从 top 开始排，浏览器行盒顶端比字形上沿高一点点，这里补掉
+  var TEXT_DY = 0;
+
+  /* ---------------- 状态 ---------------- */
+
+  var photos = [];      // [{ src, w, h }]
+  var sample = true;    // 是否还是示例照片
+  var cur = 'forest';   // 当前模板
+  var title = '秋日散步';
+  var objectUrls = [];  // 选过照片后要回收
+
+  var stage = document.getElementById('stage');
+  var grid = document.getElementById('grid');
+  var thumbs = document.getElementById('thumbs');
+  var selLabel = document.getElementById('selLabel');
+  var saveBtn = document.getElementById('save');
+  var titleInput = document.getElementById('title');
+  var fileInput = document.getElementById('file');
+
+  /* ---------------- 场景：DOM 和 Canvas 共用同一份数据 ---------------- */
+
+  // 一张照片；没有照片时用原版那块灰底占位
+  function pic(i, x, y, w, h, rot) {
+    var p = photos[i];
+    if (!p) return { k: 'rect', x: x, y: y, w: w, h: h, rot: rot || 0, bg: '#d9dbce' };
+    return { k: 'img', x: x, y: y, w: w, h: h, rot: rot || 0, src: p.src };
+  }
+
+  function text(x, y, w, size, color, h) {
+    var o = { k: 'text', x: x, y: y, w: w, size: size, color: color, text: title, dy: TEXT_DY };
+    if (h) o.h = h;
+    return o;
+  }
+
+  // n×n 宫格：cell 边长、间距、整体在画布里居中
+  function gridScene(key, cols, rows, cell, gap) {
+    var t = TPL[key];
+    var spanW = cols * cell + (cols - 1) * gap;
+    var spanH = rows * cell + (rows - 1) * gap;
+    var ox = (t.w - spanW) / 2;
+    var oy = (t.h - spanH) / 2;
+    var items = [];
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        items.push(pic(r * cols + c, ox + c * (cell + gap), oy + r * (cell + gap), cell, cell));
+      }
+    }
+    return items;
+  }
+
+  function scene(t) {
+    var items;
+    switch (t) {
+      case 'forest':
+        items = [
+          { k: 'border', x: 10.92, y: 14.56, w: 251.16, h: 334.88, color: '#535748', lw: 0.6825 },
+          pic(0, 21.84, 98.28, 136.5, 203.84, -0.05236),
+          pic(2, 150.15, 91, 95.55, 141.96, 0.05236),
+          pic(1, 128.31, 207.48, 117.39, 94.64, -0.069813),
+          pic(3, 174.72, 283.92, 68.25, 47.32, 0.069813),
+          { k: 'rect', x: 169.26, y: 105.56, w: 43.68, h: 12.74, rot: 0.226893, bg: 'rgba(230,209,161,0.61)' },
+          text(23.205, 43.68, 223.86, 28.392, '#f5e9d4')
+        ];
+        break;
+
+      case 'borderless':
+        items = [
+          pic(0, 24.57, 32.76, 158.34, 225.68),
+          pic(1, 155.61, 178.36, 95.55, 105.56),
+          text(23.205, 294.84, 223.86, 22.386, '#2b2e24')
+        ];
+        break;
+
+      case 'featured':
+        items = [
+          pic(0, 13.65, 18.2, 245.7, 203.84),
+          pic(1, 13.65, 232.96, 120.12, 112.84),
+          pic(2, 139.23, 232.96, 120.12, 112.84)
+        ];
+        break;
+
+      case 'film':
+        items = [
+          pic(0, 38.22, 25.48, 196.56, 98.28),
+          pic(1, 38.22, 132.86, 196.56, 98.28),
+          pic(2, 38.22, 240.24, 196.56, 98.28)
+        ];
+        break;
+
+      case 'polaroid': {
+        // 相纸：底色 + 内外边距，照片贴在相纸里
+        var paper = '#faf4e5';
+        function polar(i, x, y, w, h, rot, innerW, innerH) {
+          var o = pic(i, x, y, w, h, rot);
+          if (o.k === 'img') {
+            o.frame = { bg: paper, l: 3.549, t: 3.549, r: 3.549, b: 10.92 };
+          } else {
+            o.bg = paper;
+          }
+          return o;
+        }
+        items = [
+          polar(0, 27.3, 36.4, 150.15, 156.52, -0.157079633),
+          polar(1, 125.58, 109.2, 122.85, 141.96, 0.157079633),
+          polar(2, 40.95, 171.08, 144.69, 116.48, -0.122173048),
+          text(23.205, 305.76, 223.86, 22.386, '#2b2e24')
+        ];
+        break;
+      }
+
+      case 'magazine':
+        items = [
+          text(21.84, 14.56, 229.32, 24.57, '#2b2e24', 36.4),
+          pic(0, 21.84, 61.88, 229.32, 185.64),
+          pic(1, 21.84, 258.44, 73.71, 76.44),
+          pic(2, 99.645, 258.44, 73.71, 76.44),
+          pic(3, 177.45, 258.44, 73.71, 76.44)
+        ];
+        break;
+
+      case 'four':
+        items = gridScene('four', 2, 2, 170.17, 5.46);
+        break;
+
+      case 'six':
+        items = gridScene('six', 2, 3, 113.446667, 3.64);
+        break;
+
+      case 'nine':
+        items = gridScene('nine', 3, 3, 111.626667, 5.46);
+        break;
+
+      case 'vertical': {
+        var y = 0;
+        items = [];
+        photos.forEach(function (p) {
+          var h = 300 * p.h / p.w;
+          items.push({ k: 'img', x: 0, y: y, w: 300, h: h, rot: 0, src: p.src });
+          y += h + LONG_GAP;
+        });
+        return { w: 300, h: Math.max(1, y - LONG_GAP), bg: TPL[t].bg, items: items };
+      }
+
+      case 'horizontal': {
+        var x = 0;
+        items = [];
+        photos.forEach(function (p) {
+          var w = 300 * p.w / p.h;
+          items.push({ k: 'img', x: x, y: 0, w: w, h: 300, rot: 0, src: p.src });
+          x += w + LONG_GAP;
+        });
+        return { w: Math.max(1, x - LONG_GAP), h: 300, bg: TPL[t].bg, items: items };
+      }
+    }
+    return { w: TPL[t].w, h: TPL[t].h, bg: TPL[t].bg, items: items };
+  }
+
+  /* ---------------- 渲染到页面 ---------------- */
+
+  function makeItem(it) {
+    var d = document.createElement('div');
+    d.style.left = it.x + 'px';
+    d.style.top = it.y + 'px';
+    d.style.width = it.w + 'px';
+    d.style.height = it.h + 'px';
+    if (it.rot) d.style.transform = 'rotate(' + it.rot + 'rad)';
+
+    if (it.k === 'img') {
+      if (it.frame) {
+        // 拍立得相纸
+        d.style.background = it.frame.bg;
+        d.style.padding = it.frame.t + 'px ' + it.frame.r + 'px ' + it.frame.b + 'px ' + it.frame.l + 'px';
+        var im = document.createElement('img');
+        im.src = it.src;
+        im.alt = '';
+        im.draggable = false;
+        d.appendChild(im);
+      } else {
+        var im2 = document.createElement('img');
+        im2.src = it.src;
+        im2.alt = '';
+        im2.draggable = false;
+        d.appendChild(im2);
+      }
+    } else if (it.k === 'rect') {
+      d.style.background = it.bg;
+    } else if (it.k === 'border') {
+      d.style.border = it.lw + 'px solid ' + it.color;
+    } else if (it.k === 'text') {
+      d.textContent = it.text;
+      d.style.fontSize = it.size + 'px';
+      d.style.lineHeight = '1';
+      d.style.color = it.color;
+      d.style.fontFamily = '"Songti SC","STSong","Noto Serif SC",serif';
+      d.style.fontWeight = '400';
+      d.style.webkitFontSmoothing = 'antialiased';
+      d.style.whiteSpace = 'nowrap';
+      d.style.overflow = 'hidden';
+      d.style.textOverflow = 'ellipsis';
+      if (it.h) d.style.height = it.h + 'px';
+      d.style.paddingTop = it.dy + 'px';
+    }
+    return d;
+  }
+
+  function render() {
+    var s = scene(cur);
+    stage.innerHTML = '';
+    stage.style.width = s.w + 'px';
+    stage.style.height = s.h + 'px';
+    stage.style.background = s.bg;
+    s.items.forEach(function (it) { stage.appendChild(makeItem(it)); });
+    fitStage(s);
+    prepareExport();   // 顺便备好一份导出用的成品
+  }
+
+  var wrap = document.getElementById('wrap');
+
+  // 画布按可用空间等比缩放：普通模板所有尺寸共用一个比例，观感才一致；
+  // 长图按宽（纵向）或高（横向）铺满，多出来的部分在卡片里滚动
+  function fitStage(s) {
+    var card = stage.parentNode.parentNode;
+    var availW = card.clientWidth - 8;
+    var availH = card.clientHeight - 8;
+    var k;
+    // 原版画布就是 1:1 逻辑尺寸、从不放大（273×364），屏幕小了才等比缩小
+    if (s.h > 400) {          // 纵向长图：铺满宽度，纵向滚动
+      k = Math.min(availW / s.w, 1);
+    } else if (s.w > 400) {   // 横向长图：铺满高度，横向滚动
+      k = Math.min(availH / s.h, 1);
+    } else {
+      k = Math.min(availW / 364, availH / 364, 1);
+    }
+    if (!isFinite(k) || k <= 0) k = 1;
+    stage.style.transform = 'scale(' + k + ')';
+    wrap.style.width = (s.w * k) + 'px';
+    wrap.style.height = (s.h * k) + 'px';
+    // 放得下就居中；横向溢出时贴左，滚动条从第一张开始
+    var overW = s.w * k > availW + 1;
+    card.style.justifyContent = overW ? 'flex-start' : 'center';
+    card.style.alignItems = s.h * k > availH + 1 ? 'flex-start' : 'center';
+  }
+
+  /* ---------------- 底部：照片列表 ---------------- */
+
+  function updatePick() {
+    var need = TPL[cur].need;
+
+    selLabel.textContent = (sample ? '示例照片' : '已选照片') + ' · ' + photos.length + ' 张';
+
+    thumbs.innerHTML = '';
+    photos.forEach(function (p, i) {
+      var d = document.createElement('div');
+      d.className = 'thumb';
+      if (need && i >= need) d.style.opacity = '0.45';
+      var im = document.createElement('img');
+      im.src = p.src;
+      im.alt = '';
+      d.appendChild(im);
+      thumbs.appendChild(d);
+    });
+
+    saveBtn.disabled = need > 0 && photos.length < need;
+  }
+
+  /* ---------------- 模板网格 ---------------- */
+
+  function buildGrid() {
+    grid.innerHTML = '';
+    ORDER.forEach(function (t) {
+      var info = TPL[t];
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'card' + (t === cur ? ' is-on' : '');
+      b.dataset.t = t;
+
+      var im = document.createElement('img');
+      im.src = 'assets/view1/' + info.name + '.webp';
+      im.alt = '';
+      b.appendChild(im);
+
+      var s = document.createElement('span');
+      s.className = 'cn';
+      s.textContent = info.name + ' · ' + info.need + '张';
+      b.appendChild(s);
+
+      b.addEventListener('click', function () { choose(t); });
+      grid.appendChild(b);
+    });
+    sizeGrid();
+  }
+
+  // 卡片里的缩略图／字号跟着卡片宽度走（原版卡片 120 宽、缩略图 59 高、字号 12）
+  function sizeGrid() {
+    var card = grid.firstElementChild;
+    if (!card) return;
+    var w = card.getBoundingClientRect().width;
+    if (!w) return;
+    var k = w / 120;
+    grid.style.setProperty('--cardh', (w / 1.3).toFixed(2) + 'px');
+    grid.style.setProperty('--thumb', (59 * k).toFixed(2) + 'px');
+    grid.style.setProperty('--cnf', (12 * k).toFixed(2) + 'px');
+    grid.style.setProperty('--cgap', (3 * k).toFixed(2) + 'px');
+    grid.style.setProperty('--cpad', (5 * k).toFixed(2) + 'px');
+  }
+
+  function choose(t) {
+    cur = t;
+    Array.prototype.forEach.call(grid.children, function (b) {
+      b.classList.toggle('is-on', b.dataset.t === t);
+    });
+    render();
+    updatePick();
+  }
+
+  /* ---------------- 照片载入 ---------------- */
+
+  function loadPhoto(src) {
+    return new Promise(function (resolve) {
+      var im = new Image();
+      im.onload = function () {
+        resolve({ src: src, w: im.naturalWidth || 1, h: im.naturalHeight || 1 });
+      };
+      im.onerror = function () { resolve({ src: src, w: 1, h: 1 }); };
+      im.src = src;
+    });
+  }
+
+  function loadSamples() {
+    return Promise.all(SAMPLES.map(loadPhoto)).then(function (list) {
+      photos = list;
+      sample = true;
+      updatePick();
+      render();
+    });
+  }
+
+  function releaseUrls() {
+    objectUrls.forEach(function (u) { URL.revokeObjectURL(u); });
+    objectUrls = [];
+  }
+
+  fileInput.addEventListener('change', function () {
+    var files = Array.prototype.slice.call(fileInput.files || []);
+    if (!files.length) return;
+    var picked = files.filter(function (f) { return /^image\//.test(f.type); });
+    if (!picked.length) return;
+
+    releaseUrls();
+    var urls = picked.map(function (f) {
+      var u = URL.createObjectURL(f);
+      objectUrls.push(u);
+      return u;
+    });
+
+    Promise.all(urls.map(loadPhoto)).then(function (list) {
+      photos = list;
+      sample = false;
+      // 跟原版一样：选完照片自动回到森林手帐
+      choose('forest');
+    });
+    fileInput.value = '';
+  });
+
+  /* ---------------- 导出 PNG ---------------- */
+
+  // 用同一份场景数据在 canvas 上重画一遍，因此导出和预览完全一致
+  // 串行绘制：每张图等加载完再画下一个，save/restore 严格配对，
+  // 否则并发的异步回调会把 ctx 的变换栈搅乱（旋转、位移全错位）
+  function drawItem(ctx, it) {
+    return new Promise(function (done) {
+      ctx.save();
+      if (it.rot) {
+        var cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+        ctx.translate(cx, cy);
+        ctx.rotate(it.rot);
+        ctx.translate(-cx, -cy);
+      }
+
+      function finish() { ctx.restore(); done(); }
+
+      if (it.k === 'img') {
+        var inner = { x: it.x, y: it.y, w: it.w, h: it.h };
+        if (it.frame) {
+          var f = it.frame;
+          ctx.fillStyle = f.bg;
+          ctx.fillRect(it.x, it.y, it.w, it.h);
+          inner = {
+            x: it.x + f.l, y: it.y + f.t,
+            w: it.w - f.l - f.r, h: it.h - f.t - f.b
+          };
+        }
+        loadPhoto(it.src).then(function (p) {
+          // 等比缩放到框内居中，等价于 BoxFit.CONTAIN
+          var k = Math.min(inner.w / p.w, inner.h / p.h);
+          var dw = p.w * k, dh = p.h * k;
+          var dx = inner.x + (inner.w - dw) / 2;
+          var dy = inner.y + (inner.h - dh) / 2;
+          var im = new Image();
+          im.onload = function () { ctx.drawImage(im, dx, dy, dw, dh); finish(); };
+          im.onerror = finish;
+          im.src = p.src;
+        }, finish);
+        return;
+      }
+
+      if (it.k === 'rect') {
+        ctx.fillStyle = it.bg;
+        ctx.fillRect(it.x, it.y, it.w, it.h);
+      } else if (it.k === 'border') {
+        ctx.strokeStyle = it.color;
+        ctx.lineWidth = it.lw;
+        ctx.strokeRect(it.x + it.lw / 2, it.y + it.lw / 2,
+                       it.w - it.lw, it.h - it.lw);
+      } else if (it.k === 'text') {
+        ctx.fillStyle = it.color;
+        ctx.font = '400 ' + it.size + 'px "Songti SC","STSong","Noto Serif SC",serif';
+        ctx.textBaseline = 'alphabetic';
+        var txt = it.text;
+        while (txt.length && ctx.measureText(txt).width > it.w) {
+          txt = txt.slice(0, -1);
+        }
+        if (txt !== it.text && txt.length) txt = txt.slice(0, -1) + '…';
+        var yTop = it.y + it.dy;
+        var m = ctx.measureText(txt);
+        var asc = m.fontBoundingBoxAscent !== undefined ? m.fontBoundingBoxAscent : it.size * 0.88;
+        ctx.fillText(txt, it.x, yTop + asc);
+      }
+      finish();
+    });
+  }
+
+  function drawScene(ctx, s) {
+    ctx.save();
+    ctx.fillStyle = s.bg;
+    ctx.fillRect(0, 0, s.w, s.h);
+    var chain = Promise.resolve();
+    s.items.forEach(function (it) {
+      chain = chain.then(function () { return drawItem(ctx, it); });
+    });
+    return chain.then(function () { ctx.restore(); });
+  }
+
+  /* ---------------- 导出：直接交给系统保存/分享面板 ---------------- */
+
+  var EXPORT_NAME = '拼片.png';
+  var exportBlob = null;   // 提前画好的成品，点击时才能同步唤起系统面板
+  var exportSeq = 0;
+
+  function buildExport() {
+    var t = cur;
+    var s = scene(t);
+    // 长图按原尺寸导出，其它按 7 倍（跟原版 ratio=7 一致）
+    var ratio = (t === 'vertical' || t === 'horizontal') ? 1 : 7;
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(s.w * ratio));
+    c.height = Math.max(1, Math.round(s.h * ratio));
+    var ctx = c.getContext('2d');
+    ctx.scale(ratio, ratio);
+    return drawScene(ctx, s).then(function () {
+      return new Promise(function (res) {
+        c.toBlob(function (b) { res(b || null); }, 'image/png');
+      });
+    });
+  }
+
+  // 内容一变就悄悄重画一份：iOS 只允许在点击的同一轮手势里弹面板，
+  // 等点了再画就来不及了，必须提前备好。
+  function prepareExport() {
+    var seq = ++exportSeq;
+    clearTimeout(prepareExport.timer);
+    prepareExport.timer = setTimeout(function () {
+      buildExport().then(function (b) {
+        if (b && seq === exportSeq) exportBlob = b;
+      }).catch(function () {});
+    }, 240);
+  }
+
+  function downloadBlob(blob) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = EXPORT_NAME;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  function deliver(blob) {
+    var file = null;
+    try { file = new File([blob], EXPORT_NAME, { type: 'image/png' }); } catch (e) {}
+    // 有系统面板就交给系统：iOS「存储图像」、安卓「保存到相册/文件」
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: '拼片' }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;   // 用户自己取消，不再兜底
+        downloadBlob(blob);
+      });
+      return;
+    }
+    downloadBlob(blob);   // 没有分享能力：浏览器自己的下载提示
+  }
+
+  function exportPng() {
+    if (exportBlob) { deliver(exportBlob); return; }
+    buildExport().then(function (b) {
+      if (!b) return;
+      exportBlob = b;
+      downloadBlob(b);
+    });
+  }
+
+  document.getElementById('pick').addEventListener('click', function () {
+    fileInput.click();
+  });
+  saveBtn.addEventListener('click', exportPng);
+
+  titleInput.addEventListener('input', function () {
+    title = titleInput.value;
+    render();
+  });
+
+  window.addEventListener('resize', function () {
+    render();
+    sizeGrid();
+  });
+
+  // 首次进来：先摆好模板网格和空画布，照片到了再重画
+  buildGrid();
+  render();
+  loadSamples();
+
+  // 调试用：方便自动化核对坐标
+  window.__photo = {
+    scene: scene,
+    state: function () { return { cur: cur, sample: sample, photos: photos.length, title: title }; },
+    choose: choose,
+    setTitle: function (v) { title = v; titleInput.value = v; render(); }
+  };
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

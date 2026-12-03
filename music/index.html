@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>音乐播放器</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13231F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="音乐播放器">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版是 512×710 的 Flet 窗口，深绿渐变 + 黑胶唱片。Flet 的尺寸都是逻辑像素，
+     所以这里不缩放：手机多宽就按多宽排，和原版换窗口大小表现一致。 */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #13231F;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    display: flex;
+    justify-content: center;
+    color: #FAF4E6;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    overflow: hidden;
+  }
+
+  /* 原版：LinearGradient TOP_LEFT → BOTTOM_RIGHT，#253D35 → #13231F */
+  .app {
+    position: relative;
+    width: 100%;
+    max-width: 512px;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 28px;
+    padding-top: calc(28px + env(safe-area-inset-top));
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    background: linear-gradient(135deg, #253D35 0%, #13231F 100%);
+  }
+
+  .view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .view[hidden] { display: none; }
+
+  /* 原版 Column(spacing=20, alignment=SPACE_BETWEEN)：四块内容均分剩余高度 */
+  .col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 0;
+  }
+  .col.lyrics-col { justify-content: flex-start; }
+
+  /* ---------- 顶栏 ---------- */
+  .head { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+  .h1 {
+    flex: 1;
+    margin: 0;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #FAF4E6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .btn-lyrics {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid #516459;
+    border-radius: 14px;
+    background: #2B4239;
+    color: #E4E9DC;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-lyrics svg { width: 17px; height: 17px; display: block; }
+
+  /* ---------- 唱片 ---------- */
+  /* 原版 Stack(aspect_ratio=1.5, EXPAND)：底图铺满，黑胶和封面按高度等比居中再平移 */
+  .art {
+    position: relative;
+    flex: 0 0 auto;
+    aspect-ratio: 1.5;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #FDF6E3;
+  }
+  .art .paper {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  /* offset 的单位是「控件尺寸」= 整块画布宽（456），不是图片自身宽：
+     offset=(0.14,0) → 中心右移 0.14*456；offset=(-0.12,0) → 中心左移 0.12*456 */
+  .art .rec {
+    position: absolute;
+    left: calc(50% + 14%);
+    top: 50%;
+    height: 80%;              /* scale=0.80 */
+    width: auto;
+    transform: translate(-50%, -50%);
+    will-change: transform;
+  }
+  .art .rec.playing { animation: spin 8s linear infinite; }
+  @keyframes spin {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to   { transform: translate(-50%, -50%) rotate(360deg); }
+  }
+  .art .cov {
+    position: absolute;
+    left: calc(50% - 12%);
+    top: 50%;
+    height: 94%;              /* scale=0.94 */
+    width: auto;
+    transform: translate(-50%, -50%);
+  }
+
+  /* ---------- 歌名 ---------- */
+  .track { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; min-height: 72px; }
+  .pl { font-size: 14px; font-weight: 600; color: #EDC77E; }
+  .sn {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #FAF4E6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---------- 按钮 ---------- */
+  .bar { flex: 0 0 auto; display: flex; gap: 10px; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 14px;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn svg { width: 20px; height: 20px; display: block; }
+  .btn.skip { flex: 0 0 calc((100% - 20px) * 0.30); background: #334B41; color: #F6F0E3; border-color: #52685B; }
+  .btn.play { flex: 0 0 calc((100% - 20px) * 0.40); background: #F3CB7C; color: #27291E; }
+  .btn:active { filter: brightness(0.94); }
+
+  /* ---------- 歌词页 ---------- */
+  .back {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 20px;
+    background: #334B41;
+    color: #F6F0E3;
+    cursor: pointer;
+  }
+  .back svg { width: 20px; height: 20px; display: block; }
+  .h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #FAF4E6;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .divider { flex: 0 0 auto; height: 1px; background: #465C51; }
+
+  .lybody {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    text-align: center;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  .lybody::-webkit-scrollbar { display: none; }
+  .line {
+    margin: 0 0 10px;
+    font-size: 18px;
+    line-height: 1.7778;   /* 行距实测 42px，与原版一致 */
+    color: #E9EDDF;
+    white-space: pre-wrap;
+    word-break: break-word;
+    transition: color 0.2s ease;
+  }
+  .line.active { color: #F3CB7C; }
+
+  .empty { margin-top: 40px; font-size: 18px; color: #E9EDDF; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 播放页（原版 View2） -->
+  <section class="view" id="player">
+    <div class="col">
+      <div class="head">
+        <h1 class="h1">音乐播放器</h1>
+        <button class="btn-lyrics" id="lyricsBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5a1.5 1.5 0 0 1-1.5 1.5H10l-4.2 3v-3H5.5A1.5 1.5 0 0 1 4 16z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg>
+          <span>歌词</span>
+        </button>
+      </div>
+
+      <div class="art">
+        <img class="paper" src="assets/sleeve.webp" alt="">
+        <img class="rec" id="rec" src="assets/record.webp" alt="">
+        <img class="cov" id="cov" src="assets/cover1.webp" alt="">
+      </div>
+
+      <div class="track">
+        <div class="pl" id="pl">本地歌单 · 共3首</div>
+        <div class="sn" id="sn">猿编程 - 健身歌</div>
+      </div>
+
+      <div class="bar">
+        <button class="btn skip" id="prev" type="button"><span>上一首</span></button>
+        <button class="btn play" id="play" type="button">
+          <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>
+          <span id="playText">播放</span>
+        </button>
+        <button class="btn skip" id="next" type="button"><span>下一首</span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 歌词页（原版 View4：逐句高亮 + 跟随滚动） -->
+  <section class="view" id="lyrics" hidden>
+    <div class="col lyrics-col">
+      <div class="head">
+        <button class="back" id="back" type="button" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        </button>
+        <h2 class="h2" id="lyTitle">猿编程 - 健身歌</h2>
+      </div>
+      <div class="divider"></div>
+      <div class="lybody" id="lybody"></div>
+    </div>
+  </section>
+
+  <audio id="au" preload="metadata"></audio>
+</div>
+
+<script src="config.js?v=1796275465"></script>
+<script>
+(function () {
+  'use strict';
+
+  // 原版 main.py 直接进 View2（进阶版），歌单固定这三首
+  var SONGS = [
+    { name: '猿编程 - 健身歌', mp3: 'assets/song1.mp3', cover: 'assets/cover1.webp', lrc: 'assets/song1.lrc' },
+    { name: '猿编程 - 摩天轮', mp3: 'assets/song2.mp3', cover: 'assets/cover2.webp', lrc: 'assets/song2.lrc' },
+    { name: '猿编程 - 猿编程之歌', mp3: 'assets/song3.mp3', cover: 'assets/cover3.webp', lrc: 'assets/song3.lrc' }
+  ];
+
+  var au = document.getElementById('au');
+  var rec = document.getElementById('rec');
+  var cov = document.getElementById('cov');
+  var sn = document.getElementById('sn');
+  var pl = document.getElementById('pl');
+  var playBtn = document.getElementById('play');
+  var playText = document.getElementById('playText');
+  var playIcon = document.getElementById('playIcon');
+  var playerView = document.getElementById('player');
+  var lyricsView = document.getElementById('lyrics');
+  var lyTitle = document.getElementById('lyTitle');
+  var lyBody = document.getElementById('lybody');
+
+  var index = 0;
+  var playing = false;
+  var touched = false;        // 播放过之后，歌单标签改成「第 N 首」
+
+  var ICON_PLAY = '<path d="M8 5.5v13l11-6.5z"/>';
+  var ICON_PAUSE = '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>';
+
+  /* ---------------- 播放控制 ---------------- */
+
+  function loadSong(i, autoplay) {
+    index = i;
+    var s = SONGS[i];
+    au.src = s.mp3;
+    cov.src = s.cover;
+    sn.textContent = s.name;
+    if (touched) pl.textContent = '歌单 · 第' + (i + 1) + '首';
+    if (autoplay) {
+      au.play().catch(function () { setPlaying(false); });
+    }
+  }
+
+  function setPlaying(on) {
+    playing = on;
+    rec.classList.toggle('playing', on);
+    playText.textContent = on ? '暂停' : '播放';
+    playIcon.innerHTML = on ? ICON_PAUSE : ICON_PLAY;
+  }
+
+  playBtn.addEventListener('click', function () {
+    touched = true;
+    pl.textContent = '歌单 · 第' + (index + 1) + '首';
+    if (playing) {
+      au.pause();
+    } else {
+      // 播完再点播放：从头来
+      if (au.ended) au.currentTime = 0;
+      au.play().catch(function () { setPlaying(false); });
+    }
+  });
+
+  document.getElementById('prev').addEventListener('click', function () {
+    touched = true;
+    loadSong((index - 1 + SONGS.length) % SONGS.length, true);
+  });
+  document.getElementById('next').addEventListener('click', function () {
+    touched = true;
+    loadSong((index + 1) % SONGS.length, true);
+  });
+
+  au.addEventListener('play', function () { setPlaying(true); });
+  au.addEventListener('pause', function () { setPlaying(false); });
+  au.addEventListener('ended', function () { setPlaying(false); });
+
+  /* ---------------- 歌词（原版 View4 的 LRC 逻辑） ---------------- */
+
+  var times = [];      // 每句开始时间（毫秒）
+  var lines = [];      // 对应的 DOM
+  var activeIndex = -1;
+  var lrcCache = {};
+  var rafId = 0;
+
+  function parseLrc(text) {
+    // 原版正则：^\[(\d+):(\d{2})\.(\d{1,3})\](.*)$，同一时间点的多行合并成一句
+    var cues = {}, re = /^\[(\d+):(\d{2})\.(\d{1,3})\](.*)$/gm, m;
+    while ((m = re.exec(text)) !== null) {
+      var ms = (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) * 1000 +
+               parseInt((m[3] + '000').slice(0, 3), 10);
+      (cues[ms] || (cues[ms] = [])).push(m[4].trim());
+    }
+    return Object.keys(cues).map(Number).sort(function (a, b) { return a - b; })
+      .map(function (t) { return { t: t, text: cues[t].join('\n') }; });
+  }
+
+  function renderLyrics(song, cues) {
+    lyTitle.textContent = song.name;
+    lyBody.innerHTML = '';
+    times = [];
+    lines = [];
+    activeIndex = -1;
+    if (!cues.length) {
+      var p = document.createElement('div');
+      p.className = 'empty';
+      p.textContent = '暂无歌词';
+      lyBody.appendChild(p);
+      return;
+    }
+    cues.forEach(function (c) {
+      var d = document.createElement('div');
+      d.className = 'line';
+      d.textContent = c.text;
+      lyBody.appendChild(d);
+      times.push(c.t);
+      lines.push(d);
+    });
+  }
+
+  function loadLyrics(song, done) {
+    if (lrcCache[song.lrc]) { renderLyrics(song, lrcCache[song.lrc]); done && done(); return; }
+    fetch(song.lrc).then(function (r) { return r.text(); }).then(function (txt) {
+      var cues = parseLrc(txt);
+      lrcCache[song.lrc] = cues;
+      renderLyrics(song, cues);
+      done && done();
+    }).catch(function () { renderLyrics(song, []); done && done(); });
+  }
+
+  // 原版：bisect_right(times, position) - 1
+  function indexAt(ms) {
+    var lo = 0, hi = times.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (ms < times[mid]) hi = mid; else lo = mid + 1;
+    }
+    return lo - 1;
+  }
+
+  // 让任意一句都能滚到垂直正中：上下留出「半屏 - 半行」的空白
+  function layoutLyrics() {
+    if (lyricsView.hidden) return;
+    var h = lyBody.clientHeight;
+    if (!h) return;
+    // 底部留半屏，保证最后一句也能停在正中；
+    // 顶部只留 1/3 屏，避免开头几句时上方出现大片空白
+    lyBody.style.paddingTop = Math.max(0, Math.round(h * 0.34 - 22)) + 'px';
+    lyBody.style.paddingBottom = Math.max(0, Math.round(h / 2 - 22)) + 'px';
+  }
+
+  // 当前正在唱的一句始终停在可视区正中间，不会被顶部切掉
+  function centerOn(el, smooth) {
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    var box = lyBody.getBoundingClientRect();
+    var top = r.top - box.top + lyBody.scrollTop;
+    var max = Math.max(0, lyBody.scrollHeight - lyBody.clientHeight);
+    var target = top - (lyBody.clientHeight - r.height) / 2;
+    lyBody.scrollTo({
+      top: Math.max(0, Math.min(target, max)),
+      behavior: smooth ? 'smooth' : 'auto'
+    });
+  }
+
+  function highlight(ms) {
+    var i = indexAt(ms);
+    if (i === activeIndex) return;
+    if (activeIndex >= 0 && lines[activeIndex]) lines[activeIndex].classList.remove('active');
+    activeIndex = i;
+    if (i >= 0 && lines[i]) {
+      lines[i].classList.add('active');
+      centerOn(lines[i], true);
+    }
+  }
+
+  function tick() {
+    if (lyricsView.hidden) { rafId = 0; return; }
+    highlight(au.currentTime * 1000);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function openLyrics() {
+    var song = SONGS[index];
+    playerView.hidden = true;
+    lyricsView.hidden = false;
+    lyBody.scrollTop = 0;
+    loadLyrics(song, function () {
+      layoutLyrics();
+      requestAnimationFrame(function () {
+        layoutLyrics();
+        highlight(au.currentTime * 1000);
+        centerOn(lines[activeIndex], false);
+        if (!rafId) rafId = requestAnimationFrame(tick);
+      });
+    });
+  }
+
+  function closeLyrics() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    lyricsView.hidden = true;
+    playerView.hidden = false;
+  }
+
+  window.addEventListener('resize', function () {
+    layoutLyrics();
+    centerOn(lines[activeIndex], false);
+  });
+
+  document.getElementById('lyricsBtn').addEventListener('click', openLyrics);
+  document.getElementById('back').addEventListener('click', closeLyrics);
+
+  // 初始化：先把第一首的封面和歌名摆好
+  loadSong(0, false);
+
+  // 调试用
+  window.__music = {
+    state: function () { return { index: index, playing: playing, times: times.length, active: activeIndex }; },
+    play: function () { au.play(); },
+    seek: function (s) { au.currentTime = s; },
+    openLyrics: openLyrics,
+    closeLyrics: closeLyrics
+  };
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

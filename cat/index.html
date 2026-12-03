@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>呆猫 AI 对话</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
+<meta name="theme-color" content="#FFF9ED">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="呆猫AI对话">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版按 390 逻辑像素设计：页内边距 10、控件间距 10、字标宽 304、猫咪高 260、
+     回复框 390×128（字号 18）、输入框 326×54、按钮 326×50。
+     --u 是"1 个设计像素"：390 宽的机器上 = 1px，窄屏按比例缩、宽屏最多按 430 放大。 */
+  :root { --u: calc(100vw / 390); }
+  @media (min-width: 430px) { :root { --u: 1.1025641px; } }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: #FFF9ED;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: calc(390 * var(--u));
+    margin: 0 auto;
+    padding: calc(10 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", Roboto, sans-serif;
+    font-weight: 400;
+    overflow-x: hidden;
+  }
+
+  /* Flutter/Flet 的行高由字体度量决定（PingFang 约 1.45em），照此还原 */
+  .t { white-space: pre-wrap; line-height: 1.48; }
+
+  /* ft.Image(src='呆猫AI对话·暖杏字标.png', width=304, align=CENTER) */
+  .title { display: block; width: calc(304 * var(--u)); height: auto; }
+
+  /* ft.Image(src='呆猫·轻快摆尾.gif', height=260, align=CENTER) */
+  .cat { display: block; height: calc(260 * var(--u)); width: auto; }
+
+  /* ft.Text('今天想聊点什么？', width=390, height=128, size=18, color='#50392F', text_align=CENTER)
+     文字在框内顶部对齐（Flet 的行为），超长时裁掉，与 Flet 一致 */
+  .reply {
+    width: 100%;
+    height: calc(128 * var(--u));
+    font-size: calc(18 * var(--u));
+    color: #50392F;
+    text-align: center;
+    /* Flet 里这个 Text 是固定 128 高、超长会截断；网页版改成框内滚动，
+       版式完全不变，但长回答能看全（不显示滚动条） */
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .reply::-webkit-scrollbar { display: none; }
+
+  /* ft.TextField(width=326, height=54)：外框占 54 高，实际描边盒约 48 */
+  .field {
+    width: calc(326 * var(--u));
+    height: calc(54 * var(--u));
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .field input {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: calc(48 * var(--u));
+    margin: 0;
+    padding: 0 calc(16 * var(--u));
+    border: calc(1 * var(--u)) solid #BEAA95;
+    border-radius: calc(4 * var(--u));
+    background: #FFFDF8;
+    color: #1D1B20;
+    font-family: inherit;
+    font-size: calc(16 * var(--u));
+    line-height: normal;
+    outline: none;
+  }
+
+  .field input::placeholder { color: #5E5E5E; opacity: 1; }
+
+  /* ft.Button('发送', width=326, height=50, bgcolor='#A64737', color='#FFFDF8') */
+  .send {
+    -webkit-appearance: none;
+    appearance: none;
+    width: calc(326 * var(--u));
+    height: calc(50 * var(--u));
+    padding: 0;
+    border: 0;
+    border-radius: calc(999 * var(--u));
+    background: #A64737;
+    color: #FFFDF8;
+    font-family: inherit;
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+
+  .send:disabled { opacity: 1; }
+
+  .send:active { background: #96402F; }
+</style>
+</head>
+<body>
+
+  <img class="title" src="assets/呆猫AI对话·暖杏字标.png" alt="呆猫 AI 对话">
+  <img class="cat" src="assets/呆猫·轻快摆尾.webp" alt="呆猫">
+  <div class="t reply" id="reply">今天想聊点什么？</div>
+
+  <div class="field">
+    <input id="q" type="text" autocomplete="off" autocapitalize="off"
+           enterkeyhint="send" placeholder="比如，月亮为什么会变圆？">
+  </div>
+
+  <button class="send" id="send" type="button">发送</button>
+
+<script src="config.js?v=1796275465"></script>
+<script src="../runtime/install.js?v=1796275465"></script>
+<script>
+(function () {
+  var CFG = window.DMC_CONFIG || {};
+  var reply = document.getElementById('reply');
+  var q = document.getElementById('q');
+  var send = document.getElementById('send');
+  var busy = false;
+
+  var ERR = {
+    401: '猫猫的钥匙不对，需要老师重新配一下。',
+    402: '猫猫的饭钱不够啦，等充一点点再来聊吧。',
+    429: '猫猫这会儿有点忙，等会儿再问它一次吧。'
+  };
+
+  function setReply(text) { reply.textContent = text; }
+
+  var SYS = '你是呆猫，一只亲切的聊天猫咪。用适合小朋友的自然中文回答，直接回答，最多85个字，写成一小段纯文本。';
+
+  // 直连模式：没有转发服务、但这台手机扫过带钥匙的码时，用本机存的钥匙直接问
+  async function askDirect(message, key) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+    var res;
+    try {
+      res = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({
+          model: 'deepseek-chat',
+          messages: [{ role: 'system', content: SYS }, { role: 'user', content: message }],
+          max_tokens: 220,
+          stream: false
+        }),
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      var e0 = new Error('http ' + res.status);
+      e0.status = res.status;
+      throw e0;
+    }
+    var d = await res.json();
+    var text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+    if (!text || !text.trim()) throw new Error('empty');
+    return text.trim();
+  }
+
+  async function ask(message) {
+    if (!CFG.proxy) {
+      if (window.DMC_KEY) return askDirect(message, window.DMC_KEY);
+      throw new Error('noproxy');
+    }
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 20000);
+    var res;
+    try {
+      res = await fetch(CFG.proxy, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: message }),
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) {
+      var e = new Error('http ' + res.status);
+      e.status = res.status;
+      throw e;
+    }
+    var data = await res.json();
+    if (!data || !data.reply) throw new Error('empty');
+    return data.reply;
+  }
+
+  async function submit() {
+    var message = q.value.trim();
+    if (!message || busy) return;
+    busy = true;
+    q.value = '';
+    q.placeholder = '再问呆猫一个问题……';
+    try {
+      var answer = await ask(message);
+      setReply(answer);
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        setReply('猫猫等了太久，换个问题再试试吧。');
+      } else if (err && err.message === 'noproxy') {
+        setReply('猫猫还没接通大脑，等老师把钥匙插上就能聊天啦。');
+      } else if (err && err.message === 'empty') {
+        setReply('猫猫这次没收到回复，换一种问法试试吧。');
+      } else if (err && ERR[err.status]) {
+        setReply(ERR[err.status]);
+      } else {
+        setReply('猫猫暂时连不上，换个问题再试试吧。');
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  send.addEventListener('click', submit);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+  });
+})();
+</script>
+</body>
+</html>

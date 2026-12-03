@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>番茄小钟</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFCF7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="番茄小钟">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版窗口是 350×560：页内边距 18，计时页控件间距 10，记录页 14。
+     --u 是「1 个设计像素」：350 宽的机器上等于 1px，窄屏按比例缩、宽屏最多按 390 放大。 */
+  :root { --u: calc(100vw / 350); }
+  @media (min-width: 390px) { :root { --u: 1.1142857px; } }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #FFFCF7;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: calc(350 * var(--u));
+    margin: 0 auto;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", Roboto, sans-serif;
+    line-height: 1.43;
+    color: #1B1B1B;
+  }
+
+  button { font-family: inherit; cursor: pointer; }
+
+  .view {
+    height: 100vh;
+    height: 100dvh;
+    padding: calc(18 * var(--u));
+    display: flex;
+    flex-direction: column;
+    background: #FFFCF7;
+    overflow: hidden;
+  }
+  .view[hidden] { display: none; }
+  .focus   { gap: calc(10 * var(--u)); }
+  .records { gap: calc(14 * var(--u)); }
+
+  /* ── 页眉：番茄标识 + 标题 ─────────────────────────── */
+  .hdr { flex: 0 0 auto; display: flex; align-items: center; gap: calc(10 * var(--u)); }
+  .badge { width: calc(32 * var(--u)); height: calc(32 * var(--u)); display: block; }
+  .hdr-title { font-size: calc(17 * var(--u)); font-weight: 700; }
+  .records .hdr-title { color: #36251D; }
+
+  /* ── 动图 + 时钟面板 ───────────────────────────────── */
+  .clock-panel {
+    /* 手机比原版 350×560 的窗口高，多出来的高度全给这块面板，
+       动图和时钟在面板里居中，输入框和按钮自然落到底部，
+       底部就不会再留一大片空白。屏幕高度刚好 560 时和原版一模一样。 */
+    flex: 1 1 auto;
+    justify-content: center;
+    min-height: calc(260 * var(--u));
+    background: #FFE9DE;
+    border-radius: calc(18 * var(--u));
+    padding: calc(8 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(10 * var(--u));
+  }
+  .mascot { width: calc(154 * var(--u)); height: calc(154 * var(--u)); display: block; }
+  /* 原版是 Flutter 的 Roboto，数字比系统字体窄；这里优先 Roboto（安卓自带），
+     其次 Helvetica Neue（iOS/macOS 自带，数字宽度与 Roboto 基本一致）。 */
+  .clock {
+    font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: calc(56 * var(--u));
+    font-weight: 700;
+    color: #4F281C;
+    line-height: 1.43;
+    font-variant-numeric: tabular-nums;
+    position: relative;
+    top: calc(-2.5 * var(--u));   /* 对齐 Flutter 里这行文字的基线位置 */
+  }
+
+  /* ── 描边输入框（跟 Material TextField 一致） ────────── */
+  .field-wrap { flex: 0 0 auto; }
+  .field {
+    position: relative;
+    height: calc(47.5 * var(--u));
+    border: 1px solid #7A7A7A;
+    border-radius: calc(4 * var(--u));
+    background: transparent;
+  }
+  .field.has-error { border-color: #BA1A1A; }
+  .field > input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0 calc(16 * var(--u));
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-family: inherit;
+    font-size: calc(15 * var(--u));
+    line-height: 1;
+    color: #1B1B1B;
+  }
+  .field > label {
+    position: absolute;
+    left: calc(14 * var(--u));
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0 calc(2 * var(--u));
+    font-size: calc(15 * var(--u));
+    color: #5E5E5E;
+    background: #FFFCF7;
+    pointer-events: none;
+    transition: top .12s ease, font-size .12s ease;
+    white-space: nowrap;
+  }
+  .field > input:focus ~ label,
+  .field > input:not(:placeholder-shown) ~ label {
+    top: 0;
+    font-size: calc(12 * var(--u));
+  }
+  .field.has-error > label { color: #BA1A1A; }
+  .field-error {
+    display: none;
+    padding-left: calc(16 * var(--u));
+    margin-top: calc(4 * var(--u));
+    font-size: calc(12 * var(--u));
+    color: #BA1A1A;
+    line-height: 1.43;
+  }
+  .field-error.show { display: block; }
+
+  /* ── 三个按钮等分宽度 ─────────────────────────────── */
+  .btns { flex: 0 0 auto; display: flex; gap: calc(10 * var(--u)); }
+  .btn {
+    flex: 1 1 0;
+    height: calc(44 * var(--u));
+    border: 0;
+    border-radius: calc(22 * var(--u));
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #F7F7F7;
+    color: #904B40;
+    box-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, .14);
+  }
+  .btn:disabled {
+    background: #E3E0DC;
+    color: #97938F;
+    box-shadow: none;
+  }
+  .btn.primary { background: #B93828; color: #FFFDF8; box-shadow: none; }
+
+  /* ── 记录页 ───────────────────────────────────────── */
+  .summary {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+    padding: calc(14 * var(--u));
+    background: #FFE9DE;
+    border-radius: calc(14 * var(--u));
+  }
+  .summary-text {
+    flex: 1 1 auto;
+    font-size: calc(18 * var(--u));
+    font-weight: 600;
+    color: #4F281C;
+    white-space: pre-line;
+  }
+  .wink { flex: 0 0 auto; width: calc(78 * var(--u)); height: calc(78 * var(--u)); display: block; }
+
+  .record-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: calc(10 * var(--u));
+  }
+  .record-item {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: calc(12 * var(--u));
+    background: #FFFFFF;
+    border: 1px solid #EAD9CC;
+    border-radius: calc(12 * var(--u));
+  }
+  .record-name { flex: 1 1 auto; min-width: 0; font-size: calc(14 * var(--u)); color: #36251D; overflow-wrap: anywhere; }
+  .record-min  { flex: 0 0 auto; font-size: calc(13 * var(--u)); color: #735B4E; }
+  .record-empty { font-size: calc(14 * var(--u)); color: #735B4E; }
+  .btn-back { flex: 0 0 auto; width: 100%; }
+</style>
+</head>
+<body>
+
+<!-- ══════════ 计时页 ══════════ -->
+<section class="view focus" id="view-focus">
+  <div class="hdr">
+    <img class="badge" src="assets/tomato-badge.webp" alt="">
+    <div class="hdr-title">番茄小钟</div>
+  </div>
+
+  <div class="clock-panel">
+    <img class="mascot" id="mascot" src="assets/01_日常待机_眨眼歪头.webp" alt="">
+    <div class="clock" id="clock">00:00</div>
+  </div>
+
+  <div class="field-wrap">
+    <div class="field" id="name-field">
+      <input id="name" type="text" placeholder=" " autocomplete="off">
+      <label for="name">番茄钟名称（可不填）</label>
+    </div>
+  </div>
+
+  <div class="field-wrap">
+    <div class="field" id="duration-field">
+      <input id="duration" type="text" inputmode="numeric" placeholder=" " autocomplete="off">
+      <label for="duration">时长（1–90 分钟）</label>
+    </div>
+    <div class="field-error" id="duration-error">请输入 1 到 90 之间的整数</div>
+  </div>
+
+  <div class="btns">
+    <button class="btn primary" id="btn-timer">开始</button>
+    <button class="btn" id="btn-end" disabled>结束</button>
+    <button class="btn" id="btn-records">记录</button>
+  </div>
+</section>
+
+<!-- ══════════ 记录页 ══════════ -->
+<section class="view records" id="view-records" hidden>
+  <div class="hdr">
+    <img class="badge" src="assets/tomato-badge.webp" alt="">
+    <div class="hdr-title">番茄小钟</div>
+  </div>
+
+  <div class="summary">
+    <div class="summary-text" id="summary-text">共完成 0 个番茄钟
+专注 0 分钟</div>
+    <img class="wink" src="assets/wink.webp" alt="">
+  </div>
+
+  <div class="record-list" id="record-list"></div>
+
+  <button class="btn primary btn-back" id="btn-back">返回计时</button>
+</section>
+
+<script src="config.js?v=1796275465"></script>
+<script>
+(function () {
+  'use strict';
+
+  var STORE_KEY = 'xiaoma.tomato';
+  var IDLE = 'assets/01_日常待机_眨眼歪头.webp';
+  var BUSY = 'assets/02_忙碌_低头写字.webp';
+  var DONE = 'assets/03_任务完成_举杯跳跃.webp';
+
+  // ── 记录：原版是 data/tomato.csv，网页版放浏览器本地 ─────────
+  function loadRecords() {
+    try {
+      var list = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (r) { return r && typeof r.name === 'string'; })
+                 .map(function (r) { return { name: r.name, minutes: parseInt(r.minutes, 10) || 0 }; });
+    } catch (e) { return []; }
+  }
+  function addRecord(name, minutes) {
+    var list = loadRecords();
+    list.push({ name: name, minutes: minutes });
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch (e) {}
+    return list;
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var viewFocus = $('view-focus'), viewRecords = $('view-records');
+  var mascot = $('mascot'), clock = $('clock');
+  var nameInput = $('name'), durationInput = $('duration');
+  var nameField = $('name-field'), durationField = $('duration-field');
+  var durationError = $('duration-error');
+  var btnTimer = $('btn-timer'), btnEnd = $('btn-end'), btnRecords = $('btn-records');
+
+  // ready 待开始、running 计时中、paused 暂停
+  var state = 'ready';
+  var minutes = 0;     // 设定的分钟数
+  var remaining = 0;   // 剩余秒数
+  var endAt = 0;       // 计时结束的时间戳，切到后台再回来也能对上
+  var ticker = null;
+
+  // ── 显示 ────────────────────────────────────────────
+  function showTime() {
+    var m = Math.floor(remaining / 60), s = remaining % 60;
+    clock.textContent = (m < 10 ? '0' + m : String(m)) + ':' + (s < 10 ? '0' + s : String(s));
+  }
+
+  // 计时和暂停期间锁定输入和记录按钮，并更新主按钮文字和动图。
+  function refreshControls() {
+    var active = (state === 'running' || state === 'paused');
+    nameInput.disabled = active;
+    durationInput.disabled = active;
+    btnRecords.disabled = active;
+    btnEnd.disabled = !active;
+    if (state === 'running') {
+      btnTimer.textContent = '暂停';
+      mascot.src = BUSY;
+    } else {
+      mascot.src = IDLE;
+      btnTimer.textContent = (state === 'paused') ? '继续' : '开始';
+    }
+  }
+
+  // ── 计时 ────────────────────────────────────────────
+  function startCountdown(seconds) {
+    remaining = seconds;
+    endAt = Date.now() + seconds * 1000;
+    state = 'running';
+    refreshControls();
+    showTime();
+    clearInterval(ticker);
+    ticker = setInterval(tick, 250);
+  }
+
+  function tick() {
+    if (state !== 'running') return;
+    var left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    if (left !== remaining) {
+      remaining = left;
+      showTime();
+    }
+    if (left === 0) finishTimer();
+  }
+
+  function startTimer() {
+    var value = durationInput.value.trim();
+    var mins = /^[0-9]+$/.test(value) ? parseInt(value, 10) : 0;
+    if (mins < 1 || mins > 90) {
+      durationField.classList.add('has-error');
+      durationError.classList.add('show');
+      return;
+    }
+    durationField.classList.remove('has-error');
+    durationError.classList.remove('show');
+    minutes = mins;
+    startCountdown(minutes * 60);
+  }
+
+  function pauseTimer() {
+    clearInterval(ticker);
+    ticker = null;
+    if (state === 'running') remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    state = 'paused';
+    refreshControls();
+    showTime();
+  }
+
+  function resumeTimer() {
+    startCountdown(remaining);
+  }
+
+  // 点「结束」立即回到本轮设定时长。
+  function endTimer() {
+    clearInterval(ticker);
+    ticker = null;
+    state = 'ready';
+    remaining = minutes * 60;
+    refreshControls();
+    showTime();
+  }
+
+  // 到点后显示完成动图，并保存这轮的名称和时长。
+  function finishTimer() {
+    clearInterval(ticker);
+    ticker = null;
+    state = 'ready';
+    remaining = 0;
+    refreshControls();
+    mascot.src = DONE;
+    showTime();
+    var name = nameInput.value.trim();
+    if (name === '') name = '未命名';
+    addRecord(name, minutes);
+  }
+
+  function toggleTimer() {
+    if (state === 'ready') startTimer();
+    else if (state === 'running') pauseTimer();
+    else if (state === 'paused') resumeTimer();
+  }
+
+  // ── 记录页 ──────────────────────────────────────────
+  function renderRecords() {
+    var records = loadRecords();
+    var total = 0;
+    var list = $('record-list');
+    list.innerHTML = '';
+    records.forEach(function (record) {
+      total += record.minutes;
+      var item = document.createElement('div');
+      item.className = 'record-item';
+      var n = document.createElement('div');
+      n.className = 'record-name';
+      n.textContent = record.name;
+      var m = document.createElement('div');
+      m.className = 'record-min';
+      m.textContent = record.minutes + '分钟';
+      item.appendChild(n);
+      item.appendChild(m);
+      list.appendChild(item);
+    });
+    if (records.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'record-empty';
+      empty.textContent = '还没有完成过番茄钟';
+      list.appendChild(empty);
+    }
+    $('summary-text').textContent =
+      '共完成 ' + records.length + ' 个番茄钟\n专注 ' + total + ' 分钟';
+  }
+
+  function openRecords() {
+    if (state !== 'ready') return;
+    renderRecords();
+    viewFocus.hidden = true;
+    viewRecords.hidden = false;
+  }
+  function backToTimer() {
+    viewRecords.hidden = true;
+    viewFocus.hidden = false;
+  }
+
+  // ── 事件 ────────────────────────────────────────────
+  btnTimer.addEventListener('click', toggleTimer);
+  btnEnd.addEventListener('click', endTimer);
+  btnRecords.addEventListener('click', openRecords);
+  $('btn-back').addEventListener('click', backToTimer);
+
+  // 输入数字时顺手清掉错误提示，跟原版重新点开始时清掉一致
+  durationInput.addEventListener('input', function () {
+    durationField.classList.remove('has-error');
+    durationError.classList.remove('show');
+  });
+
+  // 切回前台时补算时间（手机后台会把定时器节流）
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state === 'running') tick();
+  });
+
+  // 另外两段动图等页面空闲了再预载，首屏只加载待机那一段
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      [BUSY, DONE].forEach(function (src) { var i = new Image(); i.src = src; });
+    }, 800);
+  });
+
+  refreshControls();
+  showTime();
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

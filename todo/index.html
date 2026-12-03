@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>小事清单</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF6EE">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="小事清单">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版按 390×680 逻辑像素设计：页内边距 16；记录页控件间距 10、清单页 12。
+     --u 是「1 个设计像素」：390 宽的机器上等于 1px，窄屏按比例缩、宽屏最多按 430 放大。 */
+  :root { --u: calc(100vw / 390); }
+  @media (min-width: 430px) { :root { --u: 1.1025641px; } }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #FFF6EE;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: calc(390 * var(--u));
+    margin: 0 auto;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", Roboto, sans-serif;
+    line-height: 1.43;
+    color: #3D2920;
+  }
+
+  button { font-family: inherit; cursor: pointer; }
+
+  /* 两个页面各自占满一屏，跟 Flet 的 View 栈一样一次只显示一个 */
+  .view {
+    height: 100vh;
+    height: 100dvh;
+    padding: calc(16 * var(--u));
+    display: flex;
+    flex-direction: column;
+    background: #FFF6EE;
+    overflow: hidden;
+  }
+  .view[hidden] { display: none; }
+  .rec  { gap: calc(10 * var(--u)); }
+  .list { gap: calc(12 * var(--u)); }
+
+  /* ── 页眉 ───────────────────────────────────────────── */
+  .hdr {
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    height: calc(54 * var(--u));
+    flex: 0 0 auto;
+  }
+  .avatar { width: calc(54 * var(--u)); height: calc(54 * var(--u)); display: block; }
+  .hdr-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(1 * var(--u));
+  }
+  .app-name  { font-size: calc(12 * var(--u)); color: #795848; }
+  .hdr-title { font-size: calc(21 * var(--u)); font-weight: 700; color: #3D2920; }
+  .underline { width: calc(156 * var(--u)); height: calc(5 * var(--u)); display: block; }
+  .star { width: calc(22 * var(--u)); height: calc(22 * var(--u)); display: block; flex: 0 0 auto; }
+
+  /* ── 输入区（composer 底图自带胶带和描边） ─────────────── */
+  .composer {
+    flex: 0 0 auto;
+    background: url(assets/composer.webp) 0 0 / 100% 100% no-repeat;
+    padding: calc(25 * var(--u)) calc(12 * var(--u)) calc(13 * var(--u));
+    display: flex;
+    flex-direction: column;
+    gap: calc(10 * var(--u));
+  }
+
+  /* 描边输入框 + 会浮上去的标签，跟 Material 的 TextField 一致 */
+  .field {
+    position: relative;
+    height: calc(96 * var(--u));
+    border: 1px solid #E5C6B4;
+    border-radius: calc(10 * var(--u));
+    background: #FFF8F1;
+  }
+  .field > textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: calc(12 * var(--u)) calc(16 * var(--u));
+    border: 0;
+    outline: 0;
+    background: transparent;
+    resize: none;
+    font-family: inherit;
+    font-size: calc(16 * var(--u));
+    line-height: calc(24 * var(--u));
+    color: #3D2920;
+  }
+  .field > label {
+    position: absolute;
+    left: calc(14 * var(--u));
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0 calc(2 * var(--u));
+    font-size: calc(16 * var(--u));
+    color: #5E5E5E;
+    background: #FFF8F1;
+    pointer-events: none;
+    transition: top .12s ease, font-size .12s ease;
+    white-space: nowrap;
+  }
+  .field > textarea:focus ~ label,
+  .field > textarea:not(:placeholder-shown) ~ label {
+    top: 0;
+    font-size: calc(12 * var(--u));
+  }
+
+  /* ── 主按钮 ─────────────────────────────────────────── */
+  .btn-primary {
+    height: calc(44 * var(--u));
+    border: 0;
+    border-radius: calc(11 * var(--u));
+    background: #FF7C43;
+    color: #3D2920;
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(8 * var(--u));
+    padding: 0 calc(12 * var(--u));
+    width: 100%;
+  }
+  .btn-primary:disabled { background: #F1DED0; color: #795848; }
+  .btn-primary svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); fill: currentColor; }
+
+  /* ── 结果区 ─────────────────────────────────────────── */
+  .result {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(8 * var(--u));
+  }
+  .result-title { flex: 0 0 auto; font-size: calc(15 * var(--u)); font-weight: 700; color: #3D2920; }
+  .picks {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: calc(8 * var(--u));
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: calc(2 * var(--u)) calc(6 * var(--u));
+    flex: 0 0 auto;
+  }
+  /* 原版这里用的是 hint_text 不是 label：有内容时什么都不显示，空着才提示 */
+  .pick .field { flex: 1 1 auto; height: calc(48 * var(--u)); }
+  .pick .field > textarea {
+    position: static;
+    height: 100%;
+    padding: calc(12 * var(--u)) calc(16 * var(--u));
+  }
+  .pick textarea::placeholder { color: #5E5E5E; opacity: 1; }
+
+  /* ── 勾选框 ─────────────────────────────────────────── */
+  /* Flet 的 Checkbox 是 40×40 的点击区，18×18 的方框居中放在里面 */
+  .cb { flex: 0 0 auto; position: relative; display: block; width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+  .cb input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; z-index: 2; }
+  .cb i {
+    position: absolute;
+    left: calc(11 * var(--u)); top: calc(11 * var(--u));
+    width: calc(18 * var(--u)); height: calc(18 * var(--u));
+    border: calc(2 * var(--u)) solid #6B5B52;
+    border-radius: calc(2 * var(--u));
+    background: transparent;
+  }
+  .cb input:checked + i { background: #AD491F; border-color: #AD491F; }
+  .cb input:checked + i::after {
+    content: "";
+    position: absolute;
+    left: 32%; top: 8%;
+    width: 32%; height: 62%;
+    border: solid #FFF6EE;
+    border-width: 0 calc(2 * var(--u)) calc(2 * var(--u)) 0;
+    transform: rotate(45deg);
+  }
+
+  /* ── 底部选中栏 ─────────────────────────────────────── */
+  .actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(4 * var(--u)) calc(12 * var(--u));
+    background: url(assets/status-panel.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .actions[hidden] { display: none; }
+  .actions > span { font-size: calc(13 * var(--u)); color: #3D2920; }
+  .actions .btn-primary { width: auto; padding: 0 calc(16 * var(--u)); }
+
+  /* ── 底部导航 ───────────────────────────────────────── */
+  .nav {
+    flex: 0 0 auto;
+    display: flex;
+    gap: calc(4 * var(--u));
+    padding: calc(4 * var(--u));
+    background: url(assets/nav-record.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .nav.on-list { background-image: url(assets/nav-list.webp); }
+  .tab {
+    flex: 1 1 0;
+    height: calc(44 * var(--u));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(8 * var(--u));
+    border: 0;
+    border-radius: calc(11 * var(--u));
+    background: transparent;
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+    color: #795848;
+  }
+  .tab.on { color: #9D3D17; }
+  .tab svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); fill: currentColor; }
+
+  /* ── 清单页 ─────────────────────────────────────────── */
+  .page-title { flex: 0 0 auto; font-size: calc(22 * var(--u)); font-weight: 700; color: #3D2920; }
+
+  .summary {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: calc(13 * var(--u));
+    padding: calc(8 * var(--u)) calc(15 * var(--u)) 0;
+    background: url(assets/summary-panel.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .summary-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: calc(3 * var(--u)); }
+  .summary-label { font-size: calc(14 * var(--u)); color: #9D3D17; }
+  .summary-count { display: flex; align-items: baseline; gap: calc(4 * var(--u)); }
+  .summary-count b { font-size: calc(32 * var(--u)); font-weight: 700; color: #3D2920; line-height: 1.43; }
+  .summary-count span { font-size: calc(14 * var(--u)); color: #9D3D17; }
+  .progress { width: calc(178 * var(--u)); height: calc(7 * var(--u)); border-radius: calc(7 * var(--u)); background: #F5C8B1; overflow: hidden; }
+  .progress > i { display: block; height: 100%; width: 0; border-radius: calc(7 * var(--u)); background: #BF5525; }
+  .mascot { flex: 0 0 auto; width: calc(75 * var(--u)); height: calc(100 * var(--u)); object-fit: contain; }
+
+  .group-title { flex: 0 0 auto; font-size: calc(14 * var(--u)); font-weight: 700; color: #3D2920; }
+
+  .panel {
+    flex: 1 1 0;
+    min-height: 0;
+    border-radius: calc(12 * var(--u));
+    padding: calc(10 * var(--u));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: calc(6 * var(--u));
+  }
+  .panel.todo { background: #FFEADD; }
+  .panel.done { background: #F3E9DF; }
+
+  .task {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: calc(4 * var(--u));
+    padding: calc(2 * var(--u)) calc(6 * var(--u));
+    min-height: calc(48 * var(--u));
+    background: url(assets/card.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .task.is-done { background-image: url(assets/card-done.webp); }
+  .task .cb { margin: 0; }
+  .task-title { flex: 1 1 auto; min-width: 0; font-size: calc(14 * var(--u)); color: #3D2920; overflow-wrap: anywhere; }
+  .task.is-done .task-title { color: #795848; text-decoration: line-through; }
+  .del {
+    flex: 0 0 auto;
+    height: calc(44 * var(--u));
+    padding: 0 calc(15 * var(--u));
+    border: 0;
+    background: transparent;
+    color: #9D3D17;
+    font-size: calc(14 * var(--u));
+    font-weight: 500;
+  }
+  .empty { font-size: calc(13 * var(--u)); color: #795848; }
+
+  /* ── 底部提示（SnackBar） ───────────────────────────── */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(80 * var(--u));
+    transform: translate(-50%, calc(10 * var(--u)));
+    max-width: calc(340 * var(--u));
+    padding: calc(12 * var(--u)) calc(16 * var(--u));
+    border-radius: calc(8 * var(--u));
+    background: #3D2920;
+    color: #FFF6EE;
+    font-size: calc(14 * var(--u));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<!-- ══════════ 记录页 ══════════ -->
+<section class="view rec" id="view-record">
+  <div class="hdr">
+    <img class="avatar" src="assets/圆形头像.webp" alt="">
+    <div class="hdr-text">
+      <div class="app-name">小事清单</div>
+      <div class="hdr-title">今天想做什么？</div>
+      <img class="underline" src="assets/underline.webp" alt="">
+    </div>
+    <img class="star" src="assets/star.webp" alt="">
+  </div>
+
+  <div class="composer">
+    <div class="field">
+      <textarea id="source" rows="3" placeholder=" " autocomplete="off"></textarea>
+      <label for="source">包含待办的文字</label>
+    </div>
+    <button class="btn-primary" id="extract">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"/></svg>
+      <span id="extract-label">AI 提取待办</span>
+    </button>
+  </div>
+
+  <div class="result">
+    <div class="result-title" id="result-title">待办提取结果将在这里显示</div>
+    <div class="picks" id="picks"></div>
+  </div>
+
+  <div class="actions" id="actions" hidden>
+    <span id="pick-count">已选 0 件</span>
+    <button class="btn-primary" id="add" disabled>加入清单</button>
+  </div>
+
+  <nav class="nav" id="nav-record">
+    <button class="tab on" id="tab-record">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11v2H3v-2zm0-2h11V6H3v2zm0 8h7v-2H3v2zm15.01-3.13l.71-.71c.39-.39 1.02-.39 1.41 0l.71.71c.39.39.39 1.02 0 1.41l-.71.71-2.12-2.12zm-.71.71l-5.3 5.3V21h2.12l5.3-5.3-2.12-2.12z"/></svg>
+      记录
+    </button>
+    <button class="tab" id="tab-list-from-record">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11L2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z"/></svg>
+      清单
+    </button>
+  </nav>
+</section>
+
+<!-- ══════════ 清单页 ══════════ -->
+<section class="view list" id="view-list" hidden>
+  <div class="page-title">我的清单</div>
+
+  <div class="summary">
+    <div class="summary-text">
+      <div class="summary-label">已完成</div>
+      <div class="summary-count"><b id="done-count">0</b><span id="total-count">/0</span></div>
+      <div class="progress"><i id="progress-bar"></i></div>
+    </div>
+    <img class="mascot" src="assets/doudou.webp" alt="">
+  </div>
+
+  <div class="group-title" id="todo-heading">待办（0）</div>
+  <div class="panel todo" id="todo-panel"></div>
+
+  <div class="group-title" id="done-heading">已完成（0）</div>
+  <div class="panel done" id="done-panel"></div>
+
+  <nav class="nav on-list" id="nav-list">
+    <button class="tab" id="tab-record-from-list">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h11v2H3v-2zm0-2h11V6H3v2zm0 8h7v-2H3v2zm15.01-3.13l.71-.71c.39-.39 1.02-.39 1.41 0l.71.71c.39.39.39 1.02 0 1.41l-.71.71-2.12-2.12zm-.71.71l-5.3 5.3V21h2.12l5.3-5.3-2.12-2.12z"/></svg>
+      记录
+    </button>
+    <button class="tab on" id="tab-list">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11L2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z"/></svg>
+      清单
+    </button>
+  </nav>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script src="config.js?v=1796275465"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ── 跟原版 deepseek_tasks.py 一样的提示词和判断 ──────────────
+  var SYSTEM_PROMPT =
+    '阅读用户输入，总结还要做的事，返回一个列表，将每一件事作为元素写在列表中。' +
+    '只输出 JSON 字符串数组。保留事项的时间、地点和条件，没有待办时返回 []。' +
+    '例如「我吃过饭了，现在出去打球买鞋子」返回 ["打球","买鞋子"]。';
+  var TIMEOUT = 20000;
+  var STORE_KEY = 'xiaoshi.tasks';
+
+  // ── 存储：原版是 assets/tasks.csv，网页版放浏览器本地 ─────────
+  function readTasks() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return [];
+      return list.map(function (t) {
+        return {
+          task_id: String(t.task_id || ''),
+          completed: String(t.completed) === '1' ? '1' : '0',
+          title: String(t.title == null ? '' : t.title)
+        };
+      });
+    } catch (e) { return []; }
+  }
+  function writeTasks(list) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function appendTasks(items) {
+    var list = readTasks();
+    items.forEach(function (t) { list.push(t); });
+    writeTasks(list);
+  }
+  function updateTask(taskId, changes) {
+    var list = readTasks();
+    list.forEach(function (t) {
+      if (t.task_id === taskId) {
+        Object.keys(changes).forEach(function (k) { t[k] = changes[k]; });
+      }
+    });
+    writeTasks(list);
+  }
+  function deleteTask(taskId) {
+    writeTasks(readTasks().filter(function (t) { return t.task_id !== taskId; }));
+  }
+  function newId() {
+    var s = '';
+    for (var i = 0; i < 32; i++) s += Math.floor(Math.random() * 16).toString(16);
+    return s;
+  }
+
+  // ── AI 提取待办：成功返回数组，失败返回 -1 ───────────────────
+  function extractTasks(text) {
+    var cfg = window.TODO_CONFIG || {};
+    var key = window.TODO_KEY || '';
+    var url, headers, body;
+
+    if (cfg.proxy) {
+      url = cfg.proxy;
+      headers = { 'Content-Type': 'application/json' };
+      body = { text: text };
+    } else if (key) {
+      url = 'https://api.deepseek.com/chat/completions';
+      headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
+      body = {
+        model: 'deepseek-chat',
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: text }
+        ],
+        max_tokens: 4096,
+        stream: false
+      };
+    } else {
+      return Promise.resolve(-1);
+    }
+
+    var stop = new AbortController();
+    var timer = setTimeout(function () { stop.abort(); }, TIMEOUT);
+
+    return fetch(url, {
+      method: 'POST', headers: headers, body: JSON.stringify(body), signal: stop.signal
+    }).then(function (res) {
+      if (!res.ok) return -1;
+      return res.json();
+    }).then(function (data) {
+      if (data === -1) return -1;
+      var choice = (data.choices || [])[0];
+      if (!choice || choice.finish_reason !== 'stop') return -1;
+      var items;
+      try { items = JSON.parse(choice.message.content); } catch (e) { return -1; }
+      if (!Array.isArray(items)) return -1;
+      for (var i = 0; i < items.length; i++) {
+        if (typeof items[i] !== 'string' || !items[i].trim()) return -1;
+      }
+      return items.map(function (s) { return s.trim(); });
+    }).catch(function () { return -1; })
+      .then(function (r) { clearTimeout(timer); return r; });
+  }
+
+  // ── 元素 ─────────────────────────────────────────────────
+  var $ = function (id) { return document.getElementById(id); };
+  var viewRecord = $('view-record'), viewList = $('view-list');
+  var source = $('source'), extractBtn = $('extract'), extractLabel = $('extract-label');
+  var resultTitle = $('result-title'), picks = $('picks');
+  var actions = $('actions'), pickCount = $('pick-count'), addBtn = $('add');
+  var todoPanel = $('todo-panel'), donePanel = $('done-panel');
+  var todoHeading = $('todo-heading'), doneHeading = $('done-heading');
+  var doneCount = $('done-count'), totalCount = $('total-count'), progressBar = $('progress-bar');
+  var toast = $('toast');
+
+  var toastTimer = null;
+  function notify(message) {
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+  }
+
+  var busy = false;
+
+  // ── 记录页：提取 ─────────────────────────────────────────
+  function setExtracting(on) {
+    busy = on;
+    source.disabled = on;
+    extractBtn.disabled = on;
+    extractLabel.textContent = on ? '正在提取待办…' : 'AI 提取待办';
+    $('tab-list-from-record').disabled = on;
+  }
+
+  function doExtract() {
+    if (busy) return;
+    var text = source.value.trim();
+    if (text === '') { notify('请输入包含待办的文字。'); return; }
+    setExtracting(true);
+    extractTasks(text).then(function (titles) {
+      setExtracting(false);
+      if (titles === -1) { notify('AI 解析失败，请重试。'); }
+      else { showResult(titles); }
+    });
+  }
+
+  // 每行一个勾选框 + 可改写的待办名称
+  function showResult(titles) {
+    picks.innerHTML = '';
+    titles.forEach(function (name) {
+      var row = document.createElement('div');
+      row.className = 'pick';
+
+      var cb = document.createElement('label');
+      cb.className = 'cb';
+      var box = document.createElement('input');
+      box.type = 'checkbox';
+      box.addEventListener('change', refreshSelection);
+      var mark = document.createElement('i');
+      cb.appendChild(box);
+      cb.appendChild(mark);
+
+      var field = document.createElement('div');
+      field.className = 'field';
+      var ta = document.createElement('textarea');
+      ta.rows = 1;
+      ta.value = name;
+      ta.placeholder = '请写待办内容';
+      field.appendChild(ta);
+
+      row.appendChild(cb);
+      row.appendChild(field);
+      picks.appendChild(row);
+    });
+
+    resultTitle.textContent = titles.length > 0
+      ? '提取到 ' + titles.length + ' 件待办'
+      : '未提取到待办事项';
+    actions.hidden = titles.length === 0;
+    refreshSelection();
+  }
+
+  function selectedTitles() {
+    var out = [];
+    Array.prototype.forEach.call(picks.querySelectorAll('.pick'), function (row) {
+      var box = row.querySelector('input[type=checkbox]');
+      if (box && box.checked) {
+        out.push(row.querySelector('textarea').value.trim());
+      }
+    });
+    return out;
+  }
+
+  function refreshSelection() {
+    var n = selectedTitles().length;
+    pickCount.textContent = '已选 ' + n + ' 件';
+    addBtn.disabled = n === 0;
+  }
+
+  function addSelected() {
+    var titles = selectedTitles();
+    if (titles.indexOf('') !== -1) { notify('请填写待办名称。'); return; }
+    appendTasks(titles.map(function (title) {
+      return { task_id: newId(), completed: '0', title: title };
+    }));
+    openList();
+  }
+
+  // ── 页面切换 ─────────────────────────────────────────────
+  function openList() {
+    renderList();
+    viewRecord.hidden = true;
+    viewList.hidden = false;
+  }
+  function openRecord() {
+    viewList.hidden = true;
+    viewRecord.hidden = false;
+  }
+
+  // ── 清单页：渲染 ─────────────────────────────────────────
+  function taskRow(task) {
+    var done = task.completed === '1';
+    var row = document.createElement('div');
+    row.className = 'task' + (done ? ' is-done' : '');
+
+    var cb = document.createElement('label');
+    cb.className = 'cb';
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = done;
+    box.addEventListener('change', function () {
+      updateTask(task.task_id, { completed: box.checked ? '1' : '0' });
+      renderList();
+    });
+    var mark = document.createElement('i');
+    cb.appendChild(box);
+    cb.appendChild(mark);
+
+    var title = document.createElement('div');
+    title.className = 'task-title';
+    title.textContent = task.title;
+
+    var del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '删除';
+    del.addEventListener('click', function () {
+      deleteTask(task.task_id);
+      renderList();
+    });
+
+    row.appendChild(cb);
+    row.appendChild(title);
+    row.appendChild(del);
+    return row;
+  }
+
+  function renderList() {
+    var tasks = readTasks();
+    var todoRows = [], doneRows = [];
+    tasks.forEach(function (t) {
+      if (t.completed === '1') doneRows.push(t);
+      else todoRows.push(t);
+    });
+
+    todoHeading.textContent = '待办（' + todoRows.length + '）';
+    doneHeading.textContent = '已完成（' + doneRows.length + '）';
+    doneCount.textContent = String(doneRows.length);
+    totalCount.textContent = '/' + tasks.length;
+    progressBar.style.width = (tasks.length === 0 ? 0 : doneRows.length / tasks.length * 100) + '%';
+
+    todoPanel.innerHTML = '';
+    donePanel.innerHTML = '';
+    if (todoRows.length === 0) {
+      var a = document.createElement('div');
+      a.className = 'empty';
+      a.textContent = '暂无待办事项';
+      todoPanel.appendChild(a);
+    } else {
+      todoRows.forEach(function (t) { todoPanel.appendChild(taskRow(t)); });
+    }
+    if (doneRows.length === 0) {
+      var b = document.createElement('div');
+      b.className = 'empty';
+      b.textContent = '暂无已完成事项';
+      donePanel.appendChild(b);
+    } else {
+      doneRows.forEach(function (t) { donePanel.appendChild(taskRow(t)); });
+    }
+  }
+
+  // ── 事件 ─────────────────────────────────────────────────
+  extractBtn.addEventListener('click', doExtract);
+  addBtn.addEventListener('click', addSelected);
+  $('tab-list-from-record').addEventListener('click', openList);
+  $('tab-record-from-list').addEventListener('click', openRecord);
+  $('tab-record').addEventListener('click', function () {});
+  $('tab-list').addEventListener('click', function () {});
+
+  renderList();
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

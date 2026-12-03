@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>我的单词卡</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EEF6E1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="单词卡">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版是 420×660 的 Flet 窗口，四个页面：首页(view1)｜拍照页(view2)｜识别结果(view3)｜
+     我的单词册(view4)。尺寸、配色、间距全部照原版；Windows 上 420 宽的窗口本来就接近手机，
+     所以这里按 420 宽手机屏做，宽屏时居中。 */
+  @font-face {
+    font-family: 'HandWrite';
+    src: url('assets/handwrite.woff2') format('woff2');
+    font-display: block;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #EEF6E1;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: min(100%, 420px);
+    margin: 0 auto;
+    overflow: hidden;
+    color: #5A4632;
+    font-family: 'HandWrite', -apple-system, BlinkMacSystemFont, "PingFang SC",
+                 "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.4;
+    position: relative;
+  }
+
+  .view {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    display: none;
+    overflow: hidden;
+  }
+  .view.on { display: flex; flex-direction: column; }
+
+  /* ---------- view1 首页 ---------- */
+  #v1 {
+    padding: 20px 20px 8px;
+    background: #EEF6E1;
+    align-items: center;
+  }
+  /* 原版：body 高 460、expand_loose，靠顶部；内部 SPACE_EVENLY 均分空隙 */
+  .v1body {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+  @media (min-height: 700px) { .v1body { justify-content: center; } }
+  .v1inner {
+    width: 100%;
+    height: 460px;
+    flex: none;
+    padding-top: 33px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+  }
+  .daterow { display: flex; align-items: center; gap: 12px; height: 18px; line-height: 1; }
+  .daterow .arrow { color: #DDB249; font-size: 18px; line-height: 1; }
+  .daterow .day { color: #AD9271; font-size: 18px; }
+  .greeting { font-size: 28px; line-height: 1.4; margin-top: 44px; color: #5A4632; text-align: center; }
+
+  .stage { position: relative; width: 344px; height: 256px; flex: none; margin-top: 40px; }
+  .stage .ring {
+    position: absolute; left: 48px; top: 4px; width: 248px; height: 248px;
+    animation: spin 8s linear infinite;
+  }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .cambtn {
+    position: absolute; left: 97px; top: 53px; width: 150px; height: 150px;
+    border-radius: 75px; background: #FFFEF9;
+    display: flex; align-items: center; justify-content: center;
+    border: none; padding: 0; cursor: pointer;
+    box-shadow: 0 6px 18px rgba(90, 70, 50, .10);
+    transition: transform .16s ease;
+  }
+  .cambtn:active { transform: scale(.96); }
+  .cambtn img { width: 120px; height: 120px; object-fit: contain; display: block; }
+  .stage .st { position: absolute; display: block; }
+  .st1 { left: 230px; top: 4px; width: 68px; height: 68px; }
+  .st2 { left: 240px; top: 158px; width: 82px; height: 88px; }
+  .st3 { left: 10px; top: 100px; width: 76px; height: 68px; }
+
+  .nav {
+    flex: none;
+    width: 240px; height: 64px; padding: 6px; margin-top: 14px;
+    background: #FFFFFF; border-radius: 32px;
+    display: flex; align-items: center; justify-content: space-evenly;
+    box-shadow: 0 4px 14px rgba(120, 100, 70, .10);
+  }
+  .tab {
+    width: 100px; height: 52px; border: none; padding: 0;
+    border-radius: 26px; background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0; font-family: inherit;
+  }
+  .tab img { width: 26px; height: 26px; display: block; }
+  .tab span { font-size: 13px; color: #8A795F; line-height: 1.2; }
+  .tab.active { background: #F0F5E7; }
+  .tab.active span { color: #5A4632; }
+
+  /* ---------- view2 拍照页 ---------- */
+  #v2 { background: #34372F; padding: 0; align-items: center; }
+  #video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; background: #20241E;
+  }
+  .chip {
+    position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+    padding: 7px 17px; background: #F7F3E4; border: 2px solid #AA9982;
+    border-radius: 28px; color: #705336; font-size: 21px; white-space: nowrap;
+  }
+  .frame {
+    position: absolute; top: 25.5%; left: 50%; transform: translateX(-50%);
+    width: 308px; height: 308px; pointer-events: none;
+  }
+  .cancelbtn {
+    position: absolute; top: 20px; right: 20px; width: 42px; height: 42px;
+    border-radius: 50%; background: #FAF7E9; border: 2px solid #B2A18B;
+    color: #A9825B; display: flex; align-items: center; justify-content: center;
+    padding: 0; cursor: pointer;
+  }
+  .cancelbtn svg { width: 24px; height: 24px; }
+  .shutter {
+    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+    width: 94px; height: 94px; border-radius: 50%; background: #FAF7E9;
+    border: 3px solid #B2A18B; padding: 12px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .shutter img { width: 58px; height: 50px; display: block; }
+  .shutter:disabled { opacity: .55; }
+  .camtip {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 280px; text-align: center; color: #F6F0E3; font-size: 17px;
+    line-height: 1.7; text-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+  }
+  .camtip.hide { display: none; }
+  .filepick {
+    position: absolute; bottom: 148px; left: 50%; transform: translateX(-50%);
+    padding: 9px 20px; border-radius: 24px; border: 2px solid #B2A18B;
+    background: #FAF7E9; color: #5A4632; font-size: 15px; font-family: inherit;
+    display: none; cursor: pointer;
+  }
+  .filepick.on { display: block; }
+  .flash {
+    position: absolute; inset: 0; background: #fff; opacity: 0;
+    pointer-events: none; transition: opacity .18s ease;
+  }
+  .flash.on { opacity: .82; transition: none; }
+
+  /* ---------- view3 识别结果 ---------- */
+  #v3 { padding: 20px; background: #EEF6E1; overflow-y: auto; }
+  /* display 只能挂在 .on 上，否则 ID 选择器会压过 .view{display:none}，让本页永远显示 */
+  #v3.on { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+  .v3head {
+    position: relative; height: 48px; display: flex;
+    align-items: center; justify-content: center; flex: none;
+  }
+  .v3head h1 { font-size: 26px; font-weight: normal; margin: 0; color: #5A4632; }
+  .backbtn {
+    position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+    width: 40px; height: 40px; border: none; background: transparent;
+    color: #5A4632; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; padding: 0;
+  }
+  .backbtn svg { width: 24px; height: 24px; }
+  .card {
+    width: 100%; padding: 10px; box-sizing: border-box;
+    background: #FFFFFF; border-radius: 18px; flex: none;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .card .photo {
+    width: 232px; height: 232px; border-radius: 14px; object-fit: contain;
+    display: block; background: #FFFFFF;
+  }
+  .card .en {
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-size: 30px; font-weight: 700; color: #5A4632;
+    text-align: center; line-height: 1; word-break: break-word;
+    margin-top: 12px;
+  }
+  .card .ipa {
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-size: 17px; color: #80694D; text-align: center; line-height: 1;
+    margin-top: 18px;
+  }
+  .card .cn { font-size: 21px; color: #80694D; text-align: center; line-height: 1; margin-top: 15.5px; }
+  .speak {
+    border: none; background: transparent; color: #36618E;
+    font-size: 14px; font-family: inherit; padding: 0 10px; height: 36px;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; margin-top: 10px;
+  }
+  .speak:disabled { opacity: .45; }
+  .speak svg { width: 17px; height: 17px; }
+  .swap {
+    border: none; background: transparent; color: #A2937C;
+    font-size: 13px; font-family: inherit; padding: 2px 6px; cursor: pointer;
+  }
+  .gap45 { height: 45px; flex: none; }
+  .row2 { display: flex; gap: 8px; flex: none; padding-bottom: 8px; }
+  .btn {
+    flex: 1; height: 44px; border-radius: 22px; border: none; cursor: pointer;
+    font-family: inherit; font-size: 14px; padding: 0 12px;
+    box-shadow: 0 1px 3px rgba(70, 55, 35, .14);
+  }
+  .btn.plain { background: #FFFEF9; color: #80694D; }
+  .btn.gold { background: #F5D77E; color: #5A4632; }
+  .btn:disabled { opacity: .72; box-shadow: none; cursor: default; }
+
+  /* ---------- view4 我的单词册 ---------- */
+  #v4 { padding: 20px 20px 8px; background: #EEF6E1; align-items: center; gap: 14px; }
+  #v4 h1 { font-size: 26px; font-weight: normal; margin: 0; color: #5A4632; flex: none; }
+  .count { font-size: 16px; color: #AD9271; flex: none; }
+  .grid {
+    flex: 1; min-height: 0; width: 100%; overflow-y: auto;
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    grid-auto-rows: max-content; align-items: start;
+    gap: 12px; align-content: start;
+    padding-right: 2px;
+  }
+  .wcard {
+    aspect-ratio: 0.72; padding: 12px; background: #FFFEF9; border-radius: 22px;
+    cursor: pointer; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .wcard img {
+    width: 100%; height: 112px; flex: none; object-fit: cover;
+    border-radius: 16px; display: block;
+  }
+  .wcard .en { flex: none;
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-size: 19px; font-weight: 700; color: #5A4632; text-align: center;
+    line-height: 1.25; width: 100%;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; word-break: break-word;
+  }
+  .wcard .ipa { flex: none;
+    font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+    font-size: 14px; color: #8A795F; text-align: center; line-height: 1.25;
+    width: 100%; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .wcard .cn { flex: none;
+    font-size: 18px; color: #8A795F; text-align: center; line-height: 1.25;
+    width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .empty {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    text-align: center; font-size: 17px; color: #8A795F;
+    line-height: 1.7; white-space: pre-line;
+  }
+  .empty.hide { display: none; }
+
+  /* 识别中遮罩 */
+  .busy {
+    position: absolute; inset: 0; background: rgba(32, 36, 30, .55);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px; color: #F7F3E4; font-size: 18px; z-index: 20;
+  }
+  .busy.on { display: flex; }
+  .busy .dot {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 3px solid rgba(247, 243, 228, .35); border-top-color: #F5D77E;
+    animation: turn .8s linear infinite;
+  }
+  @keyframes turn { to { transform: rotate(360deg); } }
+
+  /* 换词面板 */
+  .sheet {
+    position: absolute; inset: 0; background: rgba(43, 33, 24, .42);
+    display: none; align-items: flex-end; z-index: 30;
+  }
+  .sheet.on { display: flex; }
+  .sheetbox {
+    width: 100%; background: #FFFDF8; border-radius: 24px 24px 0 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    max-height: 74%; display: flex; flex-direction: column; gap: 10px;
+  }
+  .sheetbox h2 {
+    margin: 0; font-size: 18px; font-weight: normal; color: #5A4632; text-align: center;
+  }
+  .sheetlist {
+    overflow-y: auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+  }
+  .pick {
+    border: 1px solid #E4DCCB; background: #FFFEF9; border-radius: 14px;
+    padding: 10px 8px; cursor: pointer; font-family: inherit; text-align: left;
+  }
+  .pick b {
+    display: block; font-family: Arial, Helvetica, sans-serif; font-size: 15px;
+    color: #5A4632; font-weight: 700; word-break: break-word;
+  }
+  .pick span { display: block; font-size: 13px; color: #8A795F; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<!-- ================= view1 首页 ================= -->
+<section class="view on" id="v1">
+  <div class="v1body">
+    <div class="v1inner">
+      <div class="daterow">
+        <span class="arrow">&gt;</span>
+        <span class="day" id="date1">11月19日</span>
+        <span class="arrow">&lt;</span>
+      </div>
+      <div class="greeting" id="greeting">上午好  ☀️</div>
+      <div class="stage">
+        <img class="ring" src="assets/ring.webp" alt="">
+        <button class="cambtn" id="openCam" aria-label="进入拍照页">
+          <img src="assets/shutter.webp" alt="">
+        </button>
+        <img class="st st1" src="assets/sticker1.webp" alt="">
+        <img class="st st2" src="assets/sticker2.webp" alt="">
+        <img class="st st3" src="assets/sticker3.webp" alt="">
+      </div>
+    </div>
+  </div>
+  <div class="nav">
+    <button class="tab active" id="tabPhoto1">
+      <img src="assets/tab-photo.webp" alt=""><span>拍词</span>
+    </button>
+    <button class="tab" id="tabReview1">
+      <img src="assets/tab-review.webp" alt=""><span>复习</span>
+    </button>
+  </div>
+</section>
+
+<!-- ================= view2 拍照页 ================= -->
+<section class="view" id="v2">
+  <video id="video" playsinline autoplay muted></video>
+  <div class="flash" id="flash"></div>
+  <div class="chip" id="date2">⭐ 11月19日</div>
+  <img class="frame" src="assets/frame.svg" alt="">
+  <button class="cancelbtn" id="cancelCam" aria-label="取消拍照">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+         stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="camtip hide" id="camTip"></div>
+  <button class="filepick" id="filePick">用系统相机拍一张</button>
+  <button class="shutter" id="shutter" aria-label="拍照识别">
+    <img src="assets/shutter.webp" alt="">
+  </button>
+  <div class="busy" id="busy"><div class="dot"></div><div>识别中…</div></div>
+  <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
+</section>
+
+<!-- ================= view3 识别结果 ================= -->
+<section class="view" id="v3">
+  <div class="v3head">
+    <h1>识别结果</h1>
+    <button class="backbtn" id="back3" aria-label="返回">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+        <path id="backIcon" d="M12 3.2c.4 0 .8.13 1.1.4l7.6 6.6c.3.26.5.65.5 1.06V19c0 1.1-.9 2-2 2h-3.4c-.55 0-1-.45-1-1v-4.3c0-.55-.45-1-1-1h-3.6c-.55 0-1 .45-1 1V20c0 .55-.45 1-1 1H4.8c-1.1 0-2-.9-2-2v-7.74c0-.41.18-.8.5-1.06l7.6-6.6c.3-.27.7-.4 1.1-.4z"/>
+      </svg>
+    </button>
+  </div>
+  <div class="card">
+    <img class="photo" id="rPhoto" alt="">
+    <div class="en" id="rEn">word</div>
+    <div class="ipa" id="rIpa">/wɜːd/</div>
+    <div class="cn" id="rCn">单词</div>
+    <button class="speak" id="speak"><span>听发音</span></button>
+  </div>
+  <div class="gap45"></div>
+  <div class="row2">
+    <button class="btn plain" id="retake">重新拍照</button>
+    <button class="btn gold" id="saveWord">收藏单词</button>
+  </div>
+  <button class="swap" id="swapWord">不是这个词？</button>
+</section>
+
+<!-- ================= view4 我的单词册 ================= -->
+<section class="view" id="v4">
+  <h1>我的单词册</h1>
+  <div class="count" id="count">已收藏 0 个单词</div>
+  <div class="empty hide" id="empty">单词册还是空的。
+拍下身边的物品，把它们收藏在这里。</div>
+  <div class="grid" id="grid"></div>
+  <div class="nav">
+    <button class="tab" id="tabPhoto4">
+      <img src="assets/tab-photo.webp" alt=""><span>拍词</span>
+    </button>
+    <button class="tab active" id="tabReview4">
+      <img src="assets/tab-review.webp" alt=""><span>复习</span>
+    </button>
+  </div>
+</section>
+
+<!-- 换词面板 -->
+<div class="sheet" id="sheet">
+  <div class="sheetbox">
+    <h2>这一张拍的是什么？</h2>
+    <div class="sheetlist" id="sheetList"></div>
+  </div>
+</div>
+
+<script src="words.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'wordcard.v1';
+  var VIEWS = { 1: 'v1', 2: 'v2', 3: 'v3', 4: 'v4' };
+
+  var state = {
+    view: 1,
+    stack: [1],          // 视图栈，用于返回
+    saved: [],           // 单词册
+    cur: null,           // 当前结果 {photo, word, meaning, ipa, saved}
+    candidates: [],      // 换词候选
+    camOn: false,
+    busy: false,
+    stream: null
+  };
+
+  /* ---------------- 工具 ---------------- */
+  function nowDate() {
+    var d = new Date();
+    return { m: d.getMonth() + 1, d: d.getDate(), h: d.getHours() };
+  }
+
+  function greetingFor(h) {
+    if (h >= 5 && h < 12) return '上午好  ☀️';
+    if (h >= 12 && h < 18) return '下午好  🌞';
+    return '晚上好  🌙';
+  }
+
+  function loadSaved() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(state.saved)); } catch (e) {}
+  }
+
+  function fmtDate() {
+    var t = nowDate();
+    return t.m + '月' + t.d + '日';
+  }
+
+  /* ---------------- 视图切换 ---------------- */
+  function show(n) {
+    Object.keys(VIEWS).forEach(function (k) {
+      $(VIEWS[k]).classList.toggle('on', Number(k) === n);
+    });
+    state.view = n;
+    if (n !== 2) stopCamera();
+    if (n === 4) renderBook();
+    if (n === 1) {
+      $('date1').textContent = fmtDate();
+      $('greeting').textContent = greetingFor(nowDate().h);
+    }
+  }
+
+  // 进入子页面：压栈
+  function push(n) {
+    state.stack.push(n);
+    try { history.pushState({ v: n }, ''); } catch (e) {}
+    show(n);
+  }
+
+  // 返回上一页
+  function back() {
+    if (state.stack.length > 1) {
+      state.stack.pop();
+      try { history.back(); } catch (e) {}
+      show(state.stack[state.stack.length - 1]);
+    }
+  }
+
+  window.addEventListener('popstate', function () {
+    if (state.stack.length > 1) {
+      state.stack.pop();
+      show(state.stack[state.stack.length - 1]);
+    }
+  });
+
+  /* ---------------- 相机 ---------------- */
+  var video = $('video');
+
+  function stopCamera() {
+    state.camOn = false;
+    if (state.stream) {
+      state.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+      state.stream = null;
+    }
+    if (video.srcObject) video.srcObject = null;
+  }
+
+  function camFail(msg) {
+    $('camTip').textContent = msg;
+    $('camTip').classList.remove('hide');
+    $('filePick').classList.add('on');
+  }
+
+  function startCamera() {
+    $('camTip').classList.add('hide');
+    $('filePick').classList.remove('on');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camFail('这个浏览器不能直接开相机，\n用下面的按钮拍一张。');
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    }).then(function (stream) {
+      state.stream = stream;
+      state.camOn = true;
+      video.srcObject = stream;
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    }).catch(function () {
+      camFail('打不开相机（可能没给权限），\n用下面的按钮拍一张。');
+    });
+  }
+
+  function openCamPage() {
+    $('date2').textContent = '⭐ ' + fmtDate();
+    push(2);
+    startCamera();
+  }
+
+  /* ---------------- 取景框裁剪 ---------------- */
+  // 原版：预览 420×628，白框内区 (67.55,171.55) 边长 284.9
+  var FRAME = { left: 67.55, top: 171.55, size: 284.9 };
+
+  function cropFromVideo() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var rect = video.getBoundingClientRect();
+    if (!vw || !vh || !rect.width) return null;
+    // object-fit: cover 的换算
+    var scale = Math.max(rect.width / vw, rect.height / vh);
+    var offX = (vw * scale - rect.width) / 2;
+    var offY = (vh * scale - rect.height) / 2;
+    var fx = FRAME.left, fy = FRAME.top, fs = FRAME.size;
+    // 取景框是相对 420×628 的设计稿，实际屏幕上按同样比例落位
+    var kx = rect.width / 420;
+    fx *= kx;
+    fs *= kx;
+    fy = (rect.height - 628 * kx) / 2 + fy * kx;
+    var sx = (fx + offX) / scale;
+    var sy = (fy + offY) / scale;
+    var ss = fs / scale;
+
+    var out = 640;
+    var c = document.createElement('canvas');
+    c.width = out; c.height = out;
+    var g = c.getContext('2d');
+    g.drawImage(video, sx, sy, ss, ss, 0, 0, out, out);
+    return c;
+  }
+
+  function cropFromImage(img) {
+    var iw = img.naturalWidth, ih = img.naturalHeight;
+    var side = Math.min(iw, ih);
+    var out = 640;
+    var c = document.createElement('canvas');
+    c.width = out; c.height = out;
+    var g = c.getContext('2d');
+    g.drawImage(img, (iw - side) / 2, (ih - side) / 2, side, side, 0, 0, out, out);
+    return c;
+  }
+
+  /* ---------------- 本地识别（按内置词表做图像匹配） ---------------- */
+  // 描述子：64×64 缩略图的 4×4 网格，每格存平均 RGB（48 个数）+ 边缘强度（16 个数）。
+  // 和生成 words.js 的脚本用同一套算法，所以两边可以直接比。
+  function descriptorOf(canvasOrImg) {
+    var N = 64, CELL = 16;
+    var c = document.createElement('canvas');
+    c.width = N; c.height = N;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(canvasOrImg, 0, 0, N, N);
+    var data = g.getImageData(0, 0, N, N).data;
+
+    var cellColor = [], cellEdge = [];
+    for (var cy = 0; cy < 4; cy++) {
+      for (var cx = 0; cx < 4; cx++) {
+        var r = 0, gg = 0, b = 0, n = 0;
+        var lum = [];
+        for (var y = 0; y < CELL; y++) {
+          var row = [];
+          for (var x = 0; x < CELL; x++) {
+            var i = ((cy * CELL + y) * N + (cx * CELL + x)) * 4;
+            var R = data[i] / 255, G = data[i + 1] / 255, B = data[i + 2] / 255;
+            r += R; gg += G; b += B; n++;
+            row.push(0.299 * R + 0.587 * G + 0.114 * B);
+          }
+          lum.push(row);
+        }
+        cellColor.push(+(r / n).toFixed(3), +(gg / n).toFixed(3), +(b / n).toFixed(3));
+        var sum = 0, cnt = 0;
+        for (var yy = 0; yy < CELL - 1; yy++) {
+          for (var xx = 0; xx < CELL - 1; xx++) {
+            var gx = Math.abs(lum[yy][xx + 1] - lum[yy][xx]);
+            var gy = Math.abs(lum[yy + 1][xx] - lum[yy][xx]);
+            sum += gx + gy; cnt++;
+          }
+        }
+        cellEdge.push(+Math.min(1, (sum / cnt) * 3.2).toFixed(3));
+      }
+    }
+    return cellColor.concat(cellEdge);
+  }
+
+  function distance(a, b) {
+    var wsum = 0, s = 0;
+    for (var i = 0; i < 16; i++) {
+      var cx = i % 4, cy = Math.floor(i / 4);
+      var w = (cx === 1 || cx === 2) && (cy === 1 || cy === 2) ? 1 : 0.75;
+      var dc = (Math.abs(a[i * 3] - b[i * 3]) +
+                Math.abs(a[i * 3 + 1] - b[i * 3 + 1]) +
+                Math.abs(a[i * 3 + 2] - b[i * 3 + 2])) / 3;
+      var de = Math.abs(a[48 + i] - b[48 + i]);
+      s += w * (0.75 * dc + 0.25 * de);
+      wsum += w;
+    }
+    return s / wsum;
+  }
+
+  function recognize(canvas) {
+    var d = descriptorOf(canvas);
+    var ranked = window.WORDS.map(function (w) {
+      return { w: w, s: distance(d, w.d) };
+    }).sort(function (a, b) { return a.s - b.s; });
+    return ranked;
+  }
+
+  /* ---------------- 拍照 → 识别 → 结果 ---------------- */
+  function jpegOf(canvas, q) {
+    return canvas.toDataURL('image/jpeg', q || 0.9);
+  }
+
+  function takePhoto(canvas) {
+    if (state.busy || !canvas) return;
+    state.busy = true;
+    $('shutter').disabled = true;
+    $('flash').classList.add('on');
+    setTimeout(function () { $('flash').classList.remove('on'); }, 60);
+
+    var photo = jpegOf(canvas, 0.92);
+    stopCamera();
+
+    setTimeout(function () {
+      $('busy').classList.add('on');
+      setTimeout(function () {
+        var ranked = recognize(canvas);
+        state.candidates = ranked;
+        $('busy').classList.remove('on');
+        state.busy = false;
+        $('shutter').disabled = false;
+        openResult({
+          photo: photo,
+          word: ranked[0].w.word,
+          meaning: ranked[0].w.meaning,
+          ipa: ranked[0].w.ipa,
+          img: ranked[0].w.img,
+          saved: false
+        });
+      }, 900);
+    }, 120);
+  }
+
+  function openResult(r) {
+    state.cur = r;
+    $('rPhoto').src = r.photo;
+    $('rEn').textContent = r.word;
+    $('rIpa').textContent = r.ipa ? '/' + r.ipa + '/' : '';
+    $('rIpa').style.display = r.ipa ? '' : 'none';
+    $('rCn').textContent = r.meaning;
+    $('swapWord').style.display = r.saved ? 'none' : '';
+    $('retake').style.display = r.saved ? 'none' : '';
+    $('saveWord').textContent = r.saved ? '已收藏' : '收藏单词';
+    $('saveWord').disabled = !!r.saved;
+    $('saveWord').classList.toggle('gold', !r.saved);
+    $('saveWord').classList.toggle('plain', !!r.saved);
+    // 已收藏时只剩一个按钮，铺满整行
+    $('saveWord').style.flex = r.saved ? '1 1 100%' : '1';
+    setBackIcon(r.saved);
+    push(3);
+  }
+
+  function setBackIcon(saved) {
+    // 从复习页进来的用「左箭头」，从拍照页进来的用「房子」
+    $('backIcon').setAttribute('d', saved
+      ? 'M15.4 4.3c.6.5.7 1.5.2 2.1L10.4 12l5.2 5.6c.5.6.4 1.6-.2 2.1-.6.5-1.6.4-2.1-.2l-6.3-6.9c-.4-.45-.4-1.15 0-1.6l6.3-6.9c.5-.6 1.5-.7 2.1-.1z'
+      : 'M12 3.2c.4 0 .8.13 1.1.4l7.6 6.6c.3.26.5.65.5 1.06V19c0 1.1-.9 2-2 2h-3.4c-.55 0-1-.45-1-1v-4.3c0-.55-.45-1-1-1h-3.6c-.55 0-1 .45-1 1V20c0 .55-.45 1-1 1H4.8c-1.1 0-2-.9-2-2v-7.74c0-.41.18-.8.5-1.06l7.6-6.6c.3-.27.7-.4 1.1-.4z');
+  }
+
+  /* ---------------- 发音 ---------------- */
+  var speaking = false;
+  function speak(word) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(word);
+      u.lang = 'en-US';
+      u.rate = 0.92;
+      var voices = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < voices.length; i++) {
+        if (/en[-_]US/i.test(voices[i].lang)) { u.voice = voices[i]; break; }
+      }
+      speaking = true;
+      $('speak').disabled = true;
+      u.onend = u.onerror = function () {
+        speaking = false;
+        $('speak').disabled = false;
+      };
+      window.speechSynthesis.speak(u);
+    } catch (e) {
+      $('speak').disabled = false;
+    }
+  }
+
+  /* ---------------- 收藏 ---------------- */
+  function thumbOf(photo) {
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        var out = 360;
+        var c = document.createElement('canvas');
+        c.width = out; c.height = out;
+        var g = c.getContext('2d');
+        var side = Math.min(img.width, img.height);
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
+        resolve(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = function () { resolve(photo); };
+      img.src = photo;
+    });
+  }
+
+  function saveCurrent() {
+    if (!state.cur || state.cur.saved) return;
+    var r = state.cur;
+    var exists = state.saved.some(function (w) {
+      return w.word.toLowerCase() === r.word.toLowerCase();
+    });
+    if (exists) {
+      r.saved = true;
+      $('saveWord').textContent = '已收藏';
+      $('saveWord').disabled = true;
+      return;
+    }
+    $('saveWord').disabled = true;
+    thumbOf(r.photo).then(function (thumb) {
+      state.saved.push({
+        id: String(Date.now()) + Math.random().toString(16).slice(2, 6),
+        word: r.word, meaning: r.meaning, ipa: r.ipa || '', img: thumb
+      });
+      persist();
+      r.saved = true;
+      $('saveWord').textContent = '已收藏';
+      $('saveWord').disabled = true;
+      $('saveWord').classList.remove('gold');
+      $('saveWord').classList.add('plain');
+      $('retake').style.display = 'none';
+      $('saveWord').style.flex = '1 1 100%';
+      $('swapWord').style.display = 'none';
+      setBackIcon(true);
+    });
+  }
+
+  /* ---------------- 单词册 ---------------- */
+  function renderBook() {
+    var grid = $('grid');
+    grid.innerHTML = '';
+    var list = state.saved;
+    $('count').textContent = '已收藏 ' + list.length + ' 个单词';
+    $('empty').classList.toggle('hide', list.length > 0);
+    grid.style.display = list.length ? '' : 'none';
+    list.forEach(function (w) {
+      var card = document.createElement('div');
+      card.className = 'wcard';
+      var img = document.createElement('img');
+      img.src = w.img;
+      img.alt = '';
+      var en = document.createElement('div');
+      en.className = 'en';
+      en.textContent = w.word;
+      var ipa = document.createElement('div');
+      ipa.className = 'ipa';
+      ipa.textContent = w.ipa ? '/' + w.ipa + '/' : '';
+      var cn = document.createElement('div');
+      cn.className = 'cn';
+      cn.textContent = w.meaning;
+      card.appendChild(img); card.appendChild(en); card.appendChild(ipa); card.appendChild(cn);
+      card.addEventListener('click', function () {
+        openResult({ photo: w.img, word: w.word, meaning: w.meaning, ipa: w.ipa, saved: true });
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  /* ---------------- 换词面板 ---------------- */
+  function openSheet() {
+    var list = $('sheetList');
+    list.innerHTML = '';
+    var seen = {};
+    var items = state.candidates.map(function (c) { return c.w; });
+    if (!items.length) items = window.WORDS;
+    items.forEach(function (w) {
+      if (seen[w.word]) return;
+      seen[w.word] = 1;
+      var b = document.createElement('button');
+      b.className = 'pick';
+      var t = document.createElement('b'); t.textContent = w.word;
+      var s = document.createElement('span'); s.textContent = w.meaning;
+      b.appendChild(t); b.appendChild(s);
+      b.addEventListener('click', function () {
+        $('sheet').classList.remove('on');
+        if (!state.cur) return;
+        state.cur.word = w.word;
+        state.cur.meaning = w.meaning;
+        state.cur.ipa = w.ipa;
+        $('rEn').textContent = w.word;
+        $('rIpa').textContent = w.ipa ? '/' + w.ipa + '/' : '';
+        $('rIpa').style.display = w.ipa ? '' : 'none';
+        $('rCn').textContent = w.meaning;
+      });
+      list.appendChild(b);
+    });
+    $('sheet').classList.add('on');
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  $('openCam').addEventListener('click', openCamPage);
+  $('tabReview1').addEventListener('click', function () { push(4); });
+  $('tabPhoto1').addEventListener('click', openCamPage);
+  $('tabPhoto4').addEventListener('click', back);
+  $('tabReview4').addEventListener('click', function () {});
+
+  $('cancelCam').addEventListener('click', back);
+
+  $('shutter').addEventListener('click', function () {
+    if (!state.camOn) { $('fileInput').click(); return; }
+    var c = cropFromVideo();
+    if (!c) { camFail('还没读到画面，稍等一下再拍。'); return; }
+    takePhoto(c);
+  });
+
+  $('filePick').addEventListener('click', function () { $('fileInput').click(); });
+  $('fileInput').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var img = new Image();
+    img.onload = function () {
+      takePhoto(cropFromImage(img));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+    e.target.value = '';
+  });
+
+  $('back3').addEventListener('click', function () {
+    if (state.cur && state.cur.saved && state.stack[state.stack.length - 2] === 4) {
+      back();
+    } else {
+      // 回到首页
+      state.stack = [1];
+      try { history.pushState({ v: 1 }, ''); } catch (err) {}
+      show(1);
+    }
+  });
+
+  $('retake').addEventListener('click', function () {
+    back();               // 回拍照页
+    startCamera();
+  });
+
+  $('saveWord').addEventListener('click', saveCurrent);
+  $('speak').addEventListener('click', function () {
+    if (state.cur) speak(state.cur.word);
+  });
+  $('swapWord').addEventListener('click', openSheet);
+  $('sheet').addEventListener('click', function (e) {
+    if (e.target === $('sheet')) $('sheet').classList.remove('on');
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && state.view === 2) stopCamera();
+    if (document.visibilityState === 'visible' && state.view === 2 && !state.camOn) startCamera();
+  });
+
+  /* ---------------- 启动 ---------------- */
+  state.saved = loadSaved();
+  $('date1').textContent = fmtDate();
+  $('date2').textContent = '⭐ ' + fmtDate();
+  $('greeting').textContent = greetingFor(nowDate().h);
+  try { history.replaceState({ v: 1 }, ''); } catch (e) {}
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.onvoiceschanged = function () {};
+    window.speechSynthesis.getVoices();
+  }
+
+  // 调试用：自动化核对时用
+  window.__wc = {
+    show: function (n) { state.stack = [n]; show(n); },
+    push: push,
+    back: back,
+    state: function () { return state; },
+    addFake: function (word, meaning, ipa) {
+      state.saved.push({ id: 'fake' + state.saved.length, word: word, meaning: meaning,
+                         ipa: ipa || '', img: 'assets/' + (window.WORDS[0].img) });
+      persist(); renderBook();
+    },
+    clear: function () { state.saved = []; persist(); renderBook(); },
+    openResult: openResult,
+    takePhoto: takePhoto
+  };
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>今日天气</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">
+<meta name="theme-color" content="#FFF9ED">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="今日天气">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  /* 原版按 390 逻辑像素设计：页内边距 10、控件间距 10、图片宽 340、字号 15/40/16/24/17。
+     --u 是"1 个设计像素"：390 宽的机器上 = 1px，窄屏按比例缩、宽屏最多按 430 放大。
+     所有尺寸都写成 calc(设计值 * var(--u))，整页等比缩放，各尺寸手机观感一致。 */
+  :root { --u: calc(100vw / 390); }
+  @media (min-width: 430px) { :root { --u: 1.1025641px; } }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: #FFF9ED;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    width: calc(390 * var(--u));
+    margin: 0 auto;
+    padding: calc(10 * var(--u));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(10 * var(--u));
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+                 "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", Roboto, sans-serif;
+    font-weight: 400;
+    overflow-x: hidden;
+  }
+
+  /* Flutter/Flet 的行高由字体度量决定（PingFang/Roboto 约 1.45em），照此还原 */
+  .t { white-space: pre-wrap; line-height: 1.48; }
+
+  .city     { font-size: calc(15 * var(--u)); color: #725959; }
+  .temp     { font-size: calc(40 * var(--u)); color: #513C40; }
+  .range    { font-size: calc(16 * var(--u)); color: #725959; }
+  .value    { font-size: calc(24 * var(--u)); color: #513C40; }
+  .reminder { font-size: calc(17 * var(--u)); color: #513C40; }
+
+  /* 对应 ft.Image(width=340)：整张图按 340 宽等比显示，右侧透明区保留 */
+  img {
+    display: block;
+    width: calc(340 * var(--u));
+    height: auto;
+  }
+</style>
+</head>
+<body>
+
+  <div class="t city">北京 · 6月1日 星期一</div>
+  <div class="t temp">26° 晴</div>
+  <div class="t range">最高 28°   ·   最低 19°</div>
+
+  <img src="assets/晴.webp" alt="晴">
+
+  <img src="assets/体感温度标签.webp" alt="体感温度">
+  <div class="t value">27°</div>
+
+  <img src="assets/风速标签.webp" alt="风速">
+  <div class="t value">2.1 m/s</div>
+
+  <img src="assets/空气湿度标签.webp" alt="空气湿度">
+  <div class="t value">45%</div>
+
+  <img src="assets/出门提醒标签.webp" alt="出门提醒">
+  <div class="t reminder">今天体育课会有点晒，记得带水。</div>
+
+<script src="../runtime/install.js?v=1796275465"></script>
+</body>
+</html>

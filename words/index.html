@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>呆猫连词成句</title>
+<meta name="theme-color" content="#FAF3E9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="连词成句">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  /* 设计稿按 Flet 的 390 × 720 窗口，1 单位 = 屏宽/390，430 以上锁死免得字太大 */
+  :root { --u: calc(100vw / 390); }
+  @media (min-width: 430px) { :root { --u: 1.1025641px; } }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    width: calc(390 * var(--u));
+    margin: 0 auto;
+    background: #FAF3E9;
+    color: #2E211C;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  img { display: block; }
+  button { font-family: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+
+  /* ---------- 页面容器 ---------- */
+  .view { display: none; height: 100dvh; flex-direction: column; }
+  .view.on { display: flex; }
+  #v-answer, #v-challenge { background: #FAF3E9; }
+  #v-challenge { background: #FFF1E4; }
+  .page { flex: 1; min-height: 0; padding: calc(12 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u)); display: flex; flex-direction: column; }
+
+  /* ---------- 顶栏（关卡页 / 答题页共用） ---------- */
+  .topbar { display: flex; align-items: center; gap: calc(4 * var(--u)); flex: 0 0 auto; }
+  .topbar .back {
+    width: calc(44 * var(--u)); height: calc(44 * var(--u)); flex: 0 0 auto;
+    border-radius: 50%; background: #FFFCF7;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .topbar .back svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+  .topbar .name { flex: 1; font-size: calc(17 * var(--u)); font-weight: 600; color: #2E211C; }
+  .pill {
+    display: flex; align-items: center; flex: 0 0 auto;
+    padding: calc(6 * var(--u)) calc(12 * var(--u));
+    border-radius: calc(20 * var(--u)); background: #F8DED7;
+  }
+  .pill img { width: calc(13 * var(--u)); height: calc(13 * var(--u)); }
+  .pill span { font-size: calc(13 * var(--u)); color: #8F2C28; line-height: 1.3; }
+
+  /* ---------- 首页 ---------- */
+  .home-scroll {
+    flex: 1; min-height: 0; overflow-y: auto;
+    padding: 0 calc(18 * var(--u)) calc(28 * var(--u));
+    display: flex; flex-direction: column;
+  }
+  .home-inner { margin: auto 0; display: flex; flex-direction: column; }
+  .home-header { padding: calc(6 * var(--u)) 0 calc(14 * var(--u)); }
+  .home-header img { width: calc(120 * var(--u)); height: calc(42 * var(--u)); }
+  .banner { width: 100%; height: calc(206 * var(--u)); object-fit: contain; }
+  .section { padding: calc(24 * var(--u)) 0 calc(12 * var(--u)) calc(2 * var(--u)); font-size: calc(22 * var(--u)); font-weight: 700; color: #2E211C; }
+  .data-error { display: none; font-size: calc(14 * var(--u)); color: #8F2C28; padding-bottom: calc(10 * var(--u)); line-height: 1.5; }
+  .data-error.on { display: block; }
+  .cards { display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+  .card {
+    display: flex; align-items: center; gap: calc(14 * var(--u));
+    height: calc(78 * var(--u)); padding: 0 calc(16 * var(--u));
+    background: #FFFCF7; border: 1px solid #EADCCB; border-radius: calc(18 * var(--u));
+    box-shadow: 0 calc(4 * var(--u)) calc(16 * var(--u)) rgba(18, 94, 52, 0.125);
+  }
+  .card .ico { width: calc(44 * var(--u)); height: calc(44 * var(--u)); flex: 0 0 auto; }
+  .card .col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(2 * var(--u)); }
+  .card .col b { font-size: calc(17 * var(--u)); font-weight: 600; line-height: 1.3; }
+  .card .col i { font-size: calc(13 * var(--u)); font-style: normal; color: #7A6459; line-height: 1.35; }
+  .card .arrow { width: calc(18 * var(--u)); height: calc(18 * var(--u)); flex: 0 0 auto; }
+
+  /* ---------- 关卡页 ---------- */
+  .levels { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
+  #v-levels .page { padding-top: calc(12 * var(--u)); padding-bottom: calc(12 * var(--u)); }
+  .levels-sum { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+  .levels-sum .sum { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(5 * var(--u)); }
+  .levels-sum h1 { margin: 0; font-size: calc(27 * var(--u)); font-weight: 700; color: #2E211C; line-height: 1.25; }
+  .levels-sum .nums { display: flex; align-items: center; justify-content: space-between; }
+  .levels-sum .nums b { font-size: calc(17 * var(--u)); font-weight: 600; color: #8F2C28; }
+  .levels-sum .nums i { font-size: calc(13 * var(--u)); font-style: normal; color: #7A6459; }
+  .levels-sum .cat { width: calc(55 * var(--u)); height: calc(92 * var(--u)); object-fit: contain; flex: 0 0 auto; }
+
+  .btn {
+    height: calc(48 * var(--u)); border-radius: calc(14 * var(--u));
+    font-size: calc(14 * var(--u)); font-weight: 500; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    white-space: nowrap;
+  }
+  .btn.primary { background: #B03B36; color: #FFFFFF; box-shadow: 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(0, 0, 0, 0.2); }
+  .btn.secondary { background: #FFFCF7; color: #54413A; border: 1px solid #EADCCB; box-shadow: 0 calc(2 * var(--u)) calc(3 * var(--u)) rgba(0, 0, 0, 0.12); }
+  .btn:disabled { cursor: default; }
+  .btn.primary:disabled { background: #EFE7DB; color: #6E5647; }
+
+  .grid {
+    flex: 1; min-height: 0; overflow-y: auto;
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: calc(10 * var(--u)); padding: calc(2 * var(--u));
+    align-content: start;
+  }
+  .cell {
+    aspect-ratio: 1.22 / 1; border-radius: calc(15 * var(--u)); border: 1px solid #E4DCD2;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: calc(3 * var(--u)); background: #F0EBE5;
+  }
+  .cell .num { font-size: calc(22 * var(--u)); font-weight: 700; line-height: 1.4; color: #7A6754; }
+  .cell .detail,
+  .cell .stars { display: flex; align-items: center; justify-content: center; gap: calc(3 * var(--u)); }
+  .cell .detail img,
+  .cell .stars img { width: calc(11 * var(--u)); height: calc(11 * var(--u)); }
+  .cell .detail .lock { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  .cell .detail span { font-size: calc(13 * var(--u)); line-height: 1.3; }
+  .cell.passed { background: #F8DCD4; }
+  .cell.passed .num { color: #8F2C28; }
+  .cell.current { background: #B03B36; border-color: #B03B36; }
+  .cell.current .num { color: #FFFFFF; }
+  .cell.current .detail span { color: #FFFFFF; }
+
+  /* ---------- 答题页 ---------- */
+  .answer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+  .play { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: calc(10 * var(--u)); }
+  .play-head { display: flex; align-items: center; justify-content: space-between; gap: calc(10 * var(--u)); }
+  .play-head h1 { margin: 0; font-size: calc(27 * var(--u)); font-weight: 700; line-height: 1.5; }
+  .play-head .count { font-size: calc(13 * var(--u)); color: #7A6459; flex: 0 0 auto; }
+  .bar { height: calc(6 * var(--u)); border-radius: 0; background: #EFE5D8; overflow: hidden; flex: 0 0 auto; }
+  .bar > i { display: block; height: 100%; width: 0%; background: #B03B36; }
+  .prompt-row { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+  .prompt-row .cat { width: calc(26 * var(--u)); height: calc(42 * var(--u)); object-fit: contain; flex: 0 0 auto; }
+  .prompt-row .msg { flex: 1; font-size: calc(17 * var(--u)); font-weight: 600; line-height: 1.45; }
+  .hint-text { display: none; font-size: calc(14 * var(--u)); color: #6E5647; line-height: 1.5; white-space: pre-line; }
+  .hint-text.on { display: block; }
+
+  .board {
+    padding: calc(12 * var(--u)); background: #F2E7D5;
+    border: calc(1.5 * var(--u)) solid #DFC9AF; border-radius: calc(17 * var(--u));
+    flex: 0 0 auto;
+  }
+  .board.red { border-color: #B03B36; border-width: calc(2 * var(--u)); }
+  .slots { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); align-content: flex-start; min-height: calc(162 * var(--u)); }
+  .chip {
+    padding: calc(10 * var(--u)) calc(13 * var(--u));
+    border-radius: calc(11 * var(--u)); border: 1px solid;
+    font-size: calc(15 * var(--u)); font-weight: 500; line-height: 1.4;
+    white-space: nowrap; user-select: none;
+  }
+  .chip.filled { background: #F9DCD3; border-color: #EFC2B6; color: #8F2C28; }
+  .chip.pool { background: #FFFDF9; border-color: #E7DCCB; color: #54413A; }
+  .chip.pool.used { background: #F1E7DA; border-color: #D9C4AA; color: #7D5C45; }
+  .empty-slot {
+    width: calc(36 * var(--u)); height: calc(43 * var(--u));
+    border-radius: calc(11 * var(--u)); background: #F7EDDF; border: 1px solid #DCC3A6;
+  }
+  .pool-title { display: flex; align-items: center; justify-content: space-between; height: calc(32 * var(--u)); }
+  .pool-title span { font-size: calc(13 * var(--u)); color: #7A6459; }
+  .pool-title button { font-size: calc(14 * var(--u)); color: #B03B36; font-weight: 500; padding: 0 calc(8 * var(--u)); height: 100%; }
+  .pool { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); }
+
+  .answer-btns { display: flex; gap: calc(10 * var(--u)); flex: 0 0 auto; }
+  .answer-btns .btn.hint { flex: 0 0 auto; padding: 0 calc(16 * var(--u)); }
+  .answer-btns .btn.submit { flex: 1; }
+
+  /* 挑战模式 */
+  .timer-row { display: flex; align-items: center; gap: calc(10 * var(--u)); flex: 0 0 auto; }
+  .timer-row .clock { font-size: calc(22 * var(--u)); font-weight: 700; color: #A63A20; line-height: 1.5; flex: 0 0 auto; }
+  .timer-row .tbar { flex: 1; height: calc(10 * var(--u)); background: #F7DCCA; overflow: hidden; }
+  .timer-row .tbar > i { display: block; height: 100%; width: 100%; background: #E0653F; }
+  #v-challenge .board { background: #FFF8EF; }
+
+  /* ---------- 结算弹窗 ---------- */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
+    opacity: 0; pointer-events: none; transition: opacity 0.22s; z-index: 15;
+  }
+  .backdrop.on { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: #FFFCF7; border-radius: calc(28 * var(--u)) calc(28 * var(--u)) 0 0;
+    padding: calc(18 * var(--u)); padding-bottom: calc(18 * var(--u) + env(safe-area-inset-bottom));
+    max-height: 90dvh; overflow-y: auto;
+    transform: translateY(110%); transition: transform 0.24s ease-out;
+    display: flex; flex-direction: column; align-items: center; gap: calc(9 * var(--u));
+  }
+  .sheet.on { transform: translateY(0); }
+  .sheet img.cat { object-fit: contain; }
+  .sheet .head { font-size: calc(23 * var(--u)); font-weight: 700; line-height: 1.3; text-align: center; }
+  .sheet .stars { display: flex; align-items: center; justify-content: center; gap: calc(3 * var(--u)); }
+  .sheet .stars img { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .sheet .sentence {
+    padding: calc(12 * var(--u)); background: #FBE3DC; border-radius: calc(14 * var(--u));
+    font-size: calc(16 * var(--u)); line-height: 1.5; text-align: center;
+  }
+  .sheet .tips { font-size: calc(14 * var(--u)); color: #7A6459; line-height: 1.4; }
+  .sheet .btn { padding: 0 calc(24 * var(--u)); }
+  .sheet .row { display: flex; gap: calc(10 * var(--u)); justify-content: center; }
+  .sheet .score { font-size: calc(17 * var(--u)); color: #7F6051; line-height: 1.4; }
+  .sheet .reason { font-size: calc(20 * var(--u)); font-weight: 700; line-height: 1.35; text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- ============ 首页 ============ -->
+<div class="view on" id="v-home">
+  <div class="home-scroll">
+    <div class="home-inner">
+      <div class="home-header"><img src="assets/title.png" alt="连词成句"></div>
+      <img class="banner" src="assets/banner.webp" alt="和呆猫一起拼句子">
+      <div class="section">选择玩法</div>
+      <div class="data-error" id="data-error"></div>
+      <div class="cards">
+        <div class="card" data-mode="zh">
+          <img class="ico" src="assets/chinese.png" alt="">
+          <div class="col"><b>中文闯关</b><i>从第一关起，拼出校园里的梗。</i></div>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="#CDB9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="card" data-mode="en">
+          <img class="ico" src="assets/english.png" alt="">
+          <div class="col"><b>英文闯关</b><i>把打乱的英文词块拼回一句话。</i></div>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="#CDB9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="card" data-mode="challenge">
+          <img class="ico" src="assets/timer.png" alt="">
+          <div class="col"><b>挑战模式</b><i>每题 90 秒，答错或超时即结束。</i></div>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none"><path d="M9 5l7 7-7 7" stroke="#CDB9A8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 关卡页 ============ -->
+<div class="view" id="v-levels">
+  <div class="page">
+    <div class="levels">
+      <div class="topbar">
+        <button class="back" data-back="home" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="#2E211C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="name" id="levels-title">中文闯关</div>
+        <div class="pill"><img src="assets/star.svg" alt=""><span id="levels-badge">0 星</span></div>
+      </div>
+      <div class="levels-sum">
+        <div class="sum">
+          <h1>我的关卡</h1>
+          <div class="nums"><b id="levels-count">0 / 100 关已通关</b><i id="levels-left">还差 100 关</i></div>
+        </div>
+        <img class="cat" src="assets/cat-idle.webp" alt="">
+      </div>
+      <button class="btn primary" id="btn-continue">挑战第 1 关</button>
+      <div class="grid" id="levels-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 答题页 ============ -->
+<div class="view" id="v-answer">
+  <div class="page">
+    <div class="answer">
+      <div class="topbar">
+        <button class="back" id="answer-back" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="#2E211C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="name" id="answer-title">中文闯关</div>
+        <div class="pill"><img src="assets/star.svg" alt=""><span id="answer-badge">可得 3 星</span></div>
+      </div>
+      <div class="play" id="answer-play">
+        <div class="play-head"><h1 id="answer-heading">第 1 关</h1><div class="count" id="answer-count">已拼 0 / 4 块</div></div>
+        <div class="bar"><i id="answer-bar"></i></div>
+        <div class="prompt-row">
+          <img class="cat" id="answer-cat" src="assets/cat-idle.webp" alt="">
+          <div class="msg" id="answer-msg">拼成一句话</div>
+        </div>
+        <div class="hint-text" id="answer-hint"></div>
+        <div class="board" id="answer-board"><div class="slots" id="answer-slots"></div></div>
+        <div class="pool-title"><span>可选词块</span><button id="answer-clear">清空</button></div>
+        <div class="pool" id="answer-pool"></div>
+      </div>
+      <div class="answer-btns">
+        <button class="btn secondary hint" id="answer-hint-btn">提示（−1 星）</button>
+        <button class="btn primary submit" id="answer-submit">提交答案</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 挑战模式 ============ -->
+<div class="view" id="v-challenge">
+  <div class="page">
+    <div class="answer">
+      <div class="topbar">
+        <button class="back" id="challenge-back" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="#2E211C" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="name">挑战模式</div>
+      </div>
+      <div class="play" id="challenge-play">
+        <div class="play-head"><h1 id="challenge-heading">本轮第 1 题</h1><div class="count" id="challenge-count">已拼 0 / 8 块</div></div>
+        <div class="timer-row"><div class="clock" id="challenge-clock">01:30</div><div class="tbar"><i id="challenge-bar"></i></div></div>
+        <div class="prompt-row">
+          <img class="cat" src="assets/cat-cheer.webp" alt="">
+          <div class="msg" id="challenge-msg">拼成一句话</div>
+        </div>
+        <div class="board" id="challenge-board"><div class="slots" id="challenge-slots"></div></div>
+        <div class="pool-title"><span>可选词块</span><button id="challenge-clear">清空</button></div>
+        <div class="pool" id="challenge-pool"></div>
+      </div>
+      <div class="answer-btns"><button class="btn primary submit" id="challenge-submit">提交答案</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet"></div>
+
+<script src="config.js?v=1796275465"></script>
+<script>
+(function () {
+  'use strict';
+
+  var SECONDS_PER_QUESTION = 90;
+  var STORE_KEY = 'daicat.stars';
+
+  // ---------------- 存档：原版是个人目录下的 progress.db，这里换成浏览器本地存储 ----------------
+  function loadAll() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveAll(data) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {}
+  }
+  function questionKey(q) {
+    return (q.id !== undefined && q.id !== null) ? ('id:' + q.id) : ('sentence:' + q.sentence);
+  }
+  // records: { 关号(1 起): 星数 }
+  function readStars(lang, questions) {
+    var all = loadAll()[lang] || {};
+    var out = {};
+    questions.forEach(function (q, i) {
+      var k = questionKey(q);
+      if (all[k] !== undefined) out[i + 1] = all[k];
+    });
+    return out;
+  }
+  function writeStars(lang, questions, q, stars) {
+    var all = loadAll();
+    var bag = all[lang] || {};
+    var k = questionKey(q);
+    bag[k] = Math.max(bag[k] || 0, stars);
+    all[lang] = bag;
+    saveAll(all);
+    return readStars(lang, questions);
+  }
+
+  // ---------------- 题库 ----------------
+  var banks = {};
+  function loadQuestions(lang) {
+    if (banks[lang]) return Promise.resolve(banks[lang]);
+    return fetch('data/' + lang + '.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (data) { banks[lang] = data; return data; });
+  }
+
+  // ---------------- 视图切换与弹窗 ----------------
+  var stack = ['home'];
+  function show(name) {
+    ['home', 'levels', 'answer', 'challenge'].forEach(function (n) {
+      document.getElementById('v-' + n).classList.toggle('on', n === name);
+    });
+  }
+  function push(name) { stack.push(name); show(name); }
+  function pop() {
+    if (stack.length > 1) stack.pop();
+    show(stack[stack.length - 1]);
+  }
+  var backdrop = document.getElementById('backdrop');
+  var sheet = document.getElementById('sheet');
+  var sheetCloseHandler = null;
+  function openSheet(html, onClose) {
+    sheet.innerHTML = html;
+    sheetCloseHandler = onClose || null;
+    backdrop.classList.add('on');
+    sheet.classList.add('on');
+    sheet.scrollTop = 0;
+  }
+  function closeSheet() {
+    backdrop.classList.remove('on');
+    sheet.classList.remove('on');
+    var fn = sheetCloseHandler;
+    sheetCloseHandler = null;
+    if (fn) setTimeout(fn, 240);
+  }
+  backdrop.addEventListener('click', function () { /* 原版弹窗不允许点外部关闭 */ });
+
+  function stars(n, size) {
+    var out = '';
+    for (var i = 0; i < 3; i++) {
+      out += '<img src="assets/' + (i < n ? 'star.svg' : 'star-off.svg') + '" alt="">';
+    }
+    return '<div class="stars">' + out + '</div>';
+  }
+
+  // ---------------- 首页 ----------------
+  document.querySelectorAll('.card').forEach(function (card) {
+    card.addEventListener('click', function () { chooseMode(card.dataset.mode); });
+  });
+
+  function chooseMode(mode) {
+    var err = document.getElementById('data-error');
+    err.classList.remove('on');
+    if (mode === 'challenge') { startChallenge(); return; }
+    var lang = mode === 'en' ? 'en' : 'zh';
+    var title = mode === 'en' ? '英文闯关' : '中文闯关';
+    loadQuestions(lang).then(function (qs) {
+      levels.lang = lang;
+      levels.title = title;
+      levels.questions = qs;
+      levels.records = readStars(lang, qs);
+      renderLevels();
+      push('levels');
+    }).catch(function (e) {
+      err.textContent = '题库读取失败：' + e.message + '。请检查 data/' + lang + '.json。';
+      err.classList.add('on');
+    });
+  }
+
+  // ---------------- 关卡页 ----------------
+  var levels = { lang: 'zh', title: '中文闯关', questions: [], records: {}, playable: [], target: 1, allPassed: false };
+  var CONTINUE_LABEL = '';
+
+  function computeLevels(records, total) {
+    var passed = Object.keys(records).map(Number);
+    var target = total;
+    for (var n = 1; n <= total; n++) { if (records[n] === undefined) { target = n; break; } }
+    var allPassed = passed.length === total;
+    levels.records = records;
+    levels.target = target;
+    levels.allPassed = allPassed;
+    var set = {};
+    passed.forEach(function (n) { set[n] = true; });
+    set[target] = true;
+    levels.playable = set;
+  }
+
+  function renderLevels() {
+    var total = levels.questions.length;
+    computeLevels(levels.records, total);
+    document.getElementById('levels-title').textContent = levels.title;
+    var sum = 0;
+    Object.keys(levels.records).forEach(function (k) { sum += levels.records[k]; });
+    document.getElementById('levels-badge').textContent = sum + ' 星';
+    document.getElementById('levels-count').textContent = Object.keys(levels.records).length + ' / ' + total + ' 关已通关';
+    document.getElementById('levels-left').textContent = '还差 ' + (total - Object.keys(levels.records).length) + ' 关';
+    var btn = document.getElementById('btn-continue');
+    btn.textContent = levels.allPassed ? '重玩最后一关' : ('挑战第 ' + levels.target + ' 关');
+    CONTINUE_LABEL = levels.target;
+
+    var grid = document.getElementById('levels-grid');
+    var html = '';
+    for (var n = 1; n <= total; n++) {
+      var cls = 'cell', detail = '';
+      if (levels.records[n] !== undefined) {
+        cls += ' passed';
+        detail = stars(levels.records[n], 11);
+      } else if (n === levels.target) {
+        cls += ' current';
+        detail = '<div class="detail"><span>点击挑战</span></div>';
+      } else {
+        detail = '<div class="detail"><img class="lock" src="assets/lock.svg" alt="未解锁"></div>';
+      }
+      html += '<div class="' + cls + '" data-n="' + n + '"><div class="num">' + n + '</div>' + detail + '</div>';
+    }
+    grid.innerHTML = html;
+    grid.querySelectorAll('.cell').forEach(function (cell) {
+      var n = Number(cell.dataset.n);
+      if (levels.playable[n]) cell.addEventListener('click', function () { openAnswer(n); });
+    });
+    // 恢复滚动位置到当前关
+    var cur = grid.querySelector('.cell.current');
+    if (cur && levels.scrollToCurrent) {
+      grid.scrollTop = Math.max(0, cur.offsetTop - grid.clientHeight / 2);
+      levels.scrollToCurrent = false;
+    }
+  }
+
+  document.getElementById('btn-continue').addEventListener('click', function () {
+    if (levels.questions.length) openAnswer(CONTINUE_LABEL);
+  });
+  document.querySelector('#v-levels .back').addEventListener('click', function () { pop(); });
+
+  // ---------------- 答题页 ----------------
+  var answer = { number: 1, q: null, order: [], selected: [], hints: 0, finished: false };
+
+  function shuffleOrder(n) {
+    var order = [];
+    for (var i = 0; i < n; i++) order.push(i);
+    for (var k = order.length - 1; k > 0; k--) {
+      var j = Math.floor(Math.random() * (k + 1));
+      var t = order[k]; order[k] = order[j]; order[j] = t;
+    }
+    var same = true;
+    for (var m = 0; m < n; m++) { if (order[m] !== m) { same = false; break; } }
+    if (same) order = order.slice(1).concat(order.slice(0, 1));
+    return order;
+  }
+
+  function openAnswer(number) {
+    var q = levels.questions[number - 1];
+    if (!q) return;
+    answer = {
+      number: number, q: q, order: shuffleOrder(q.words.length),
+      selected: [], hints: 0, finished: false
+    };
+    document.getElementById('answer-title').textContent = levels.title;
+    document.getElementById('answer-heading').textContent = '第 ' + number + ' 关';
+    document.getElementById('answer-msg').textContent = q.prompt || '拼成一句话';
+    document.getElementById('answer-cat').src = 'assets/cat-idle.webp';
+    document.getElementById('answer-board').classList.remove('red');
+    var hintEl = document.getElementById('answer-hint');
+    hintEl.textContent = ''; hintEl.classList.remove('on');
+    var hb = document.getElementById('answer-hint-btn');
+    hb.textContent = '提示（−1 星）'; hb.disabled = false;
+    renderAnswer();
+    push('answer');
+  }
+
+  function renderAnswer() {
+    var q = answer.q, picked = answer.selected;
+    var slots = document.getElementById('answer-slots');
+    var html = '';
+    picked.forEach(function (i) {
+      html += '<div class="chip filled">' + esc(q.words[i]) + '</div>';
+    });
+    for (var k = picked.length; k < q.words.length; k++) html += '<div class="empty-slot"></div>';
+    slots.innerHTML = html;
+
+    var pool = document.getElementById('answer-pool');
+    var ph = '';
+    answer.order.forEach(function (i) {
+      var used = picked.indexOf(i) >= 0;
+      ph += '<div class="chip pool' + (used ? ' used' : '') + '" data-i="' + i + '">' + esc(q.words[i]) + '</div>';
+    });
+    pool.innerHTML = ph;
+    pool.querySelectorAll('.chip').forEach(function (el) {
+      if (el.classList.contains('used')) return;
+      el.addEventListener('click', function () { pick(Number(el.dataset.i)); });
+    });
+
+    document.getElementById('answer-count').textContent = '已拼 ' + picked.length + ' / ' + q.words.length + ' 块';
+    document.getElementById('answer-bar').style.width = (picked.length / q.words.length * 100) + '%';
+    document.getElementById('answer-badge').textContent = '可得 ' + Math.max(1, 3 - answer.hints) + ' 星';
+    var submit = document.getElementById('answer-submit');
+    submit.disabled = (q.words.length - picked.length > 0) || answer.finished;
+  }
+
+  function pick(i) {
+    if (answer.finished || answer.selected.indexOf(i) >= 0) return;
+    answer.selected.push(i);
+    editedAnswer();
+  }
+  function editedAnswer() {
+    document.getElementById('answer-msg').textContent = answer.q.prompt || '拼成一句话';
+    document.getElementById('answer-cat').src = 'assets/cat-idle.webp';
+    document.getElementById('answer-board').classList.remove('red');
+    renderAnswer();
+  }
+  document.getElementById('answer-clear').addEventListener('click', function () {
+    if (answer.finished) return;
+    answer.selected = [];
+    editedAnswer();
+  });
+  document.getElementById('answer-hint-btn').addEventListener('click', function () {
+    if (answer.finished || answer.hints >= 2) return;
+    answer.hints += 1;
+    var hintEl = document.getElementById('answer-hint');
+    if (answer.hints === 1) {
+      hintEl.textContent = answer.q.hint;
+    } else {
+      hintEl.textContent = answer.q.hint + '\n开头是「' + answer.q.words[0] + '」，结尾是「' + answer.q.words[answer.q.words.length - 1] + '」。';
+      var hb = document.getElementById('answer-hint-btn');
+      hb.textContent = '提示已用完'; hb.disabled = true;
+    }
+    hintEl.classList.add('on');
+    renderAnswer();
+  });
+  document.getElementById('answer-submit').addEventListener('click', submitAnswer);
+
+  function submitAnswer() {
+    if (answer.finished || answer.selected.length !== answer.q.words.length) return;
+    var built = answer.selected.map(function (i) { return answer.q.words[i]; });
+    var same = built.every(function (w, i) { return w === answer.q.words[i]; });
+    if (!same) {
+      document.getElementById('answer-cat').src = 'assets/cat-oops.webp';
+      document.getElementById('answer-msg').textContent = '顺序还差一点，点「清空」再试试。';
+      document.getElementById('answer-board').classList.add('red');
+      return;
+    }
+    var gained = Math.max(1, 3 - answer.hints);
+    var records = writeStars(levels.lang, levels.questions, answer.q, gained);
+    answer.finished = true;
+    renderAnswer();
+    var alreadyCompleted = levels.allPassed;
+    levels.records = records;
+    computeLevels(records, levels.questions.length);
+    var completed = levels.allPassed && !alreadyCompleted;
+    renderLevels();
+    showResult(gained, completed);
+  }
+
+  function showResult(gained, completed) {
+    var canAdvance = !completed && !!levels.playable[answer.number + 1];
+    var html = '';
+    html += '<img class="cat" src="assets/cat-happy.webp" style="height:calc(80 * var(--u))" alt="">';
+    html += '<div class="head">' + (completed ? '全部通关！' : '拼对啦！') + '</div>';
+    html += stars(gained, 24);
+    html += '<div class="sentence">' + esc(answer.q.sentence) + '</div>';
+    html += '<div class="tips">提示 ' + answer.hints + ' 次</div>';
+    if (canAdvance) {
+      html += '<button class="btn primary" id="sheet-next">下一关</button>';
+    }
+    html += '<button class="btn ' + (canAdvance ? 'secondary' : 'primary') + '" id="sheet-back">回到关卡</button>';
+    openSheet(html, function () {
+      if (!document.getElementById('v-answer').classList.contains('on')) return;
+      answerNext = null;
+    });
+    var next = document.getElementById('sheet-next');
+    if (next) next.addEventListener('click', function () {
+      var target = answer.number + 1;
+      closeSheet();
+      setTimeout(function () { pop(); openAnswer(target); }, 0);
+    });
+    document.getElementById('sheet-back').addEventListener('click', function () {
+      closeSheet();
+      setTimeout(function () { pop(); levels.scrollToCurrent = true; renderLevels(); }, 0);
+    });
+  }
+  var answerNext = null;
+
+  document.getElementById('answer-back').addEventListener('click', function () {
+    if (answer.finished) { pop(); levels.scrollToCurrent = true; renderLevels(); return; }
+    pop();
+  });
+
+  // ---------------- 挑战模式 ----------------
+  var challenge = { number: 1, q: null, order: [], selected: [], finished: false, deadline: 0, timer: null, questions: [], action: null };
+
+  function startChallenge() {
+    loadQuestions('zh').then(function (qs) {
+      challenge.questions = qs;
+      openChallenge(1);
+    }).catch(function (e) {
+      var err = document.getElementById('data-error');
+      err.textContent = '题库读取失败：' + e.message + '。';
+      err.classList.add('on');
+    });
+  }
+
+  function openChallenge(number) {
+    var q = challenge.questions[Math.floor(Math.random() * challenge.questions.length)];
+    challenge.number = number;
+    challenge.q = q;
+    challenge.order = shuffleOrder(q.words.length);
+    challenge.selected = [];
+    challenge.finished = false;
+    challenge.deadline = Date.now() + SECONDS_PER_QUESTION * 1000;
+    document.getElementById('challenge-heading').textContent = '本轮第 ' + number + ' 题';
+    document.getElementById('challenge-msg').textContent = q.prompt || '拼成一句话';
+    document.getElementById('challenge-clock').textContent = '01:30';
+    document.getElementById('challenge-bar').style.width = '100%';
+    renderChallenge();
+    show('challenge');
+    if (stack[stack.length - 1] !== 'challenge') stack.push('challenge');
+    if (challenge.timer) clearInterval(challenge.timer);
+    challenge.timer = setInterval(tickChallenge, 250);
+    tickChallenge();
+  }
+
+  function tickChallenge() {
+    if (challenge.finished || !document.getElementById('v-challenge').classList.contains('on')) {
+      return;
+    }
+    var left = Math.max(0, Math.ceil((challenge.deadline - Date.now()) / 1000));
+    var mm = String(Math.floor(left / 60)).padStart(2, '0');
+    var ss = String(left % 60).padStart(2, '0');
+    document.getElementById('challenge-clock').textContent = mm + ':' + ss;
+    document.getElementById('challenge-bar').style.width = (left / SECONDS_PER_QUESTION * 100) + '%';
+    if (left === 0) endRound('时间到了');
+  }
+
+  function renderChallenge() {
+    var q = challenge.q, picked = challenge.selected;
+    var slots = document.getElementById('challenge-slots');
+    var html = '';
+    picked.forEach(function (i) { html += '<div class="chip filled">' + esc(q.words[i]) + '</div>'; });
+    for (var k = picked.length; k < q.words.length; k++) html += '<div class="empty-slot"></div>';
+    slots.innerHTML = html;
+
+    var pool = document.getElementById('challenge-pool');
+    var ph = '';
+    challenge.order.forEach(function (i) {
+      var used = picked.indexOf(i) >= 0;
+      ph += '<div class="chip pool' + (used ? ' used' : '') + '" data-i="' + i + '">' + esc(q.words[i]) + '</div>';
+    });
+    pool.innerHTML = ph;
+    pool.querySelectorAll('.chip').forEach(function (el) {
+      if (el.classList.contains('used')) return;
+      el.addEventListener('click', function () {
+        var i = Number(el.dataset.i);
+        if (challenge.finished || challenge.selected.indexOf(i) >= 0) return;
+        challenge.selected.push(i);
+        renderChallenge();
+      });
+    });
+    document.getElementById('challenge-count').textContent = '已拼 ' + picked.length + ' / ' + q.words.length + ' 块';
+    var submit = document.getElementById('challenge-submit');
+    submit.disabled = picked.length !== q.words.length || challenge.finished;
+  }
+
+  document.getElementById('challenge-clear').addEventListener('click', function () {
+    if (challenge.finished) return;
+    challenge.selected = [];
+    renderChallenge();
+  });
+
+  document.getElementById('challenge-submit').addEventListener('click', function () {
+    if (challenge.finished) return;
+    if (Date.now() >= challenge.deadline) { endRound('时间到了'); return; }
+    if (challenge.selected.length !== challenge.q.words.length) return;
+    var built = challenge.selected.map(function (i) { return challenge.q.words[i]; });
+    var same = built.every(function (w, i) { return w === challenge.q.words[i]; });
+    if (same) {
+      openChallenge(challenge.number + 1);
+    } else {
+      endRound('词块顺序有误');
+    }
+  });
+
+  function endRound(reason) {
+    if (challenge.finished) return;
+    challenge.finished = true;
+    if (challenge.timer) clearInterval(challenge.timer);
+    challenge.action = null;
+    var html = '';
+    html += '<img class="cat" src="assets/cat-comfort.webp" style="height:calc(85 * var(--u))" alt="">';
+    html += '<div class="reason">' + esc(reason) + '，本轮结束。</div>';
+    html += '<div class="score">连续答对 ' + (challenge.number - 1) + ' 题</div>';
+    html += '<div class="row"><button class="btn secondary" id="challenge-home">回首页</button>'
+          + '<button class="btn primary" id="challenge-again">再来一轮</button></div>';
+    openSheet(html, function () {
+      if (challenge.action === 'restart') openChallenge(1);
+      else { show('home'); stack = ['home']; }
+    });
+    document.getElementById('challenge-home').addEventListener('click', function () {
+      if (challenge.action) return;
+      challenge.action = 'home';
+      closeSheet();
+    });
+    document.getElementById('challenge-again').addEventListener('click', function () {
+      if (challenge.action) return;
+      challenge.action = 'restart';
+      closeSheet();
+    });
+  }
+
+  document.getElementById('challenge-back').addEventListener('click', function () {
+    if (challenge.timer) clearInterval(challenge.timer);
+    challenge.finished = true;
+    show('home'); stack = ['home'];
+  });
+
+  // 从桌面图标切回来时，补齐计时（手机后台会节流定时器）
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && challenge.timer && !challenge.finished) tickChallenge();
+  });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+})();
+</script>
+<script src="../runtime/install.js?v=1796275465" defer></script>
+</body>
+</html>
